@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long lastBackPressMs = 0L;
     private boolean longPressTriggered = false;
+    private boolean resetToLoginOnResume = false;
 
     private final AudioManager.OnAudioFocusChangeListener audioFocusListener =
             new AudioManager.OnAudioFocusChangeListener() {
@@ -496,41 +497,7 @@ public class MainActivity extends Activity {
             splashRetryBtn.setVisibility(View.GONE);
         }
 
-        String token = apiClient.getAuthToken();
-        if (token != null && !token.isEmpty()) {
-            apiClient.checkAuthStatus(new ApiClient.Callback<Models.User>() {
-                @Override
-                public void onSuccess(Models.User user) {
-                    if (user != null && user.userId > 0) {
-                        apiClient.saveUser(user);
-                        enterMainShell(user);
-                    } else {
-                        apiClient.clearSession();
-                        showLoginScreen();
-                    }
-                    bootReady = true;
-                    tryDismissSplash();
-                }
-
-                @Override
-                public void onError(String message, int httpCode) {
-                    Models.User cached = apiClient.getCachedUser();
-                    if (httpCode == 0 && cached != null && cached.userId > 0) {
-                        enterMainShell(cached);
-                        bootReady = true;
-                        tryDismissSplash();
-                    } else if (httpCode >= 400) {
-                        apiClient.clearSession();
-                        showLoginScreen();
-                        bootReady = true;
-                        tryDismissSplash();
-                    } else {
-                        onBootNetworkFailure();
-                    }
-                }
-            });
-            return;
-        }
+        apiClient.clearSession();
 
         apiClient.pingTvAuth(new ApiClient.Callback<Boolean>() {
             @Override
@@ -1256,6 +1223,15 @@ public class MainActivity extends Activity {
         if (updateManager != null) {
             updateManager.onHostResume();
         }
+        if (resetToLoginOnResume) {
+            resetToLoginOnResume = false;
+            if (updateManager == null || !updateManager.isShowing()) {
+                if (splashDismissed || (bootReady && !bootHasError)) {
+                    showLoginScreen();
+                }
+            }
+            return;
+        }
         if (mainShell != null && mainShell.getVisibility() == View.VISIBLE
                 && homeScreen != null && homeScreen.getVisibility() == View.VISIBLE) {
             homeScreen.startAutoSlide();
@@ -1274,8 +1250,49 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (isChangingConfigurations()) return;
+        if (updateManager != null && updateManager.isShowing()) return;
+
+        if (apiClient != null) {
+            apiClient.logoutSilently();
+        }
+        if (playerScreen != null && playerScreen.isShowing()) {
+            playerScreen.close();
+        }
+        if (accountModal != null && accountModal.isShowing()) {
+            accountModal.hide();
+        }
+        if (overlayMenu != null && overlayMenu.isShowing()) {
+            overlayMenu.hide();
+        }
+        if (detailScreen != null) {
+            detailScreen.clearHistory();
+            detailScreen.setVisibility(View.GONE);
+        }
+        if (homeScreen != null) {
+            homeScreen.stopAutoSlide();
+            homeScreen.setUser(null);
+        }
+        if (mainShell != null) {
+            mainShell.setVisibility(View.GONE);
+        }
+        if (navRail != null) {
+            navRail.setUser(null);
+        }
+        if (loginScreen != null) {
+            loginScreen.stop();
+        }
+        resetToLoginOnResume = true;
+    }
+
+    @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (apiClient != null) {
+            apiClient.logoutSilently();
+        }
         if (connectivityManager != null && networkCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);

@@ -78,7 +78,7 @@ public final class UpdateHistoryStore {
                 return entry.date;
             }
         }
-        return "27/11/2026";
+        return "29/11/2026";
     }
 
     private static List<HistoryEntry> parseServerJson(String rawJson) {
@@ -124,6 +124,11 @@ public final class UpdateHistoryStore {
 
     private static List<HistoryEntry> getBuiltInEntries() {
         List<HistoryEntry> list = new ArrayList<>();
+
+        List<String> v26 = new ArrayList<>();
+        v26.add("Không lưu phiên đăng nhập trên thiết bị: mỗi lần mở lại ứng dụng sẽ tự động quay về màn hình đăng nhập để quét mã QR hoặc nhập mã thiết bị 9 số mới");
+        v26.add("Tự động đăng xuất và xóa thông tin tài khoản ngay khi thoát hoặc rời khỏi ứng dụng, bảo vệ quyền riêng tư tối đa trên TV và máy chiếu dùng chung");
+        list.add(new HistoryEntry(26L, "4.7.1", "29/11/2026", "Tăng Cường Bảo Mật Phiên Đăng Nhập Theo Từng Lượt Sử Dụng", v26));
 
         List<String> v25 = new ArrayList<>();
         v25.add("Nâng cấp cơ chế Giọng thuyết minh đọc tức thì theo phụ đề, loại bỏ hoàn toàn độ trễ khi bắt đầu câu thoại bằng cách nạp sẵn câu kế tiếp vào trình phát dự phòng");

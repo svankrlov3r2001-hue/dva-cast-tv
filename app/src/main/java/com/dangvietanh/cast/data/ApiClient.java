@@ -39,15 +39,17 @@ public final class ApiClient {
     private final ExecutorService executor = Executors.newFixedThreadPool(4);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile String authToken;
+    private volatile Models.User cachedUser;
 
     public ApiClient(Context context) {
         this.context = context.getApplicationContext();
-        this.authToken = Prefs.getAuthToken(this.context);
+        this.authToken = "";
+        this.cachedUser = null;
+        Prefs.clearAuth(this.context);
     }
 
     public void setAuthToken(String token) {
         this.authToken = token != null ? token.trim() : "";
-        Prefs.setAuthToken(context, this.authToken);
     }
 
     public String getAuthToken() {
@@ -55,25 +57,16 @@ public final class ApiClient {
     }
 
     public void saveUser(Models.User user) {
-        if (user == null) {
-            Prefs.setUserJson(context, "");
-        } else {
-            Prefs.setUserJson(context, user.toJson().toString());
-        }
+        this.cachedUser = user;
     }
 
     public Models.User getCachedUser() {
-        String raw = Prefs.getUserJson(context);
-        if (raw == null || raw.trim().isEmpty()) return null;
-        try {
-            return Models.User.fromJson(new JSONObject(raw));
-        } catch (Exception e) {
-            return null;
-        }
+        return cachedUser;
     }
 
     public void clearSession() {
         this.authToken = "";
+        this.cachedUser = null;
         Prefs.clearAuth(context);
     }
 
@@ -161,16 +154,34 @@ public final class ApiClient {
     }
 
     public void logout(final Runnable onDone) {
+        final String oldToken = this.authToken;
+        clearSession();
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (oldToken != null && !oldToken.isEmpty()) {
+                    try {
+                        requestJsonWithToken("POST", IOS_API_BASE + "/auth.php?action=logout", "{}", 4500, oldToken);
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (onDone != null) {
+                    mainHandler.post(onDone);
+                }
+            }
+        });
+    }
+
+    public void logoutSilently() {
+        final String oldToken = this.authToken;
+        clearSession();
+        if (oldToken == null || oldToken.isEmpty()) return;
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 try {
-                    requestJson("POST", IOS_API_BASE + "/auth.php?action=logout", "{}", 4500);
+                    requestJsonWithToken("POST", IOS_API_BASE + "/auth.php?action=logout", "{}", 4500, oldToken);
                 } catch (Exception ignored) {
-                }
-                clearSession();
-                if (onDone != null) {
-                    mainHandler.post(onDone);
                 }
             }
         });
@@ -528,6 +539,10 @@ public final class ApiClient {
     }
 
     private HttpResult requestJson(String method, String urlStr, String jsonBody, int timeoutMs) throws Exception {
+        return requestJsonWithToken(method, urlStr, jsonBody, timeoutMs, authToken);
+    }
+
+    private HttpResult requestJsonWithToken(String method, String urlStr, String jsonBody, int timeoutMs, String tok) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
@@ -538,7 +553,6 @@ public final class ApiClient {
             conn.setUseCaches(false);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("User-Agent", USER_AGENT);
-            String tok = authToken;
             if (tok != null && !tok.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + tok);
                 conn.setRequestProperty("X-DVA-Token", tok);
