@@ -72,7 +72,7 @@ public class SearchScreenView extends FrameLayout {
         root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 16),
                 UiHelper.dp(context, 20), UiHelper.dp(context, 14));
         root.setClipChildren(true);
-        root.setClipToPadding(true);
+        root.setClipToPadding(false);
         addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -157,8 +157,8 @@ public class SearchScreenView extends FrameLayout {
         quickChipsRow.setOrientation(LinearLayout.HORIZONTAL);
         quickChipsRow.setClipChildren(false);
         quickChipsRow.setClipToPadding(false);
-        quickChipsRow.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 4),
-                UiHelper.dp(context, 2), UiHelper.dp(context, 4));
+        quickChipsRow.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 5),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 5));
         chipScroll.addView(quickChipsRow);
         int firstChipId = View.NO_ID;
         for (int i = 0; i < TRENDING_TAGS.size(); i++) {
@@ -213,7 +213,7 @@ public class SearchScreenView extends FrameLayout {
         gridRv.setClipToPadding(false);
         gridRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         gridRv.setClipToOutline(true);
-        gridRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 10), UiHelper.dp(context, 4), UiHelper.dp(context, 20));
+        gridRv.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 10), UiHelper.dp(context, 8), UiHelper.dp(context, 20));
         gridRv.setAdapter(adapter);
         UiHelper.attachLazyScrollLoader(gridRv);
         root.addView(gridRv, new LinearLayout.LayoutParams(

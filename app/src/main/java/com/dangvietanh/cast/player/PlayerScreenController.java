@@ -1039,12 +1039,12 @@ public class PlayerScreenController {
         LinearLayout.LayoutParams mavLp = new LinearLayout.LayoutParams(UiHelper.dp(context, 26), UiHelper.dp(context, 26));
         mavLp.rightMargin = UiHelper.dp(context, 6);
         btnMemberPill.addView(memberAvatarIv, mavLp);
-        TextView chevTv = new TextView(context);
-        chevTv.setText("›");
-        chevTv.setTextColor(UiHelper.COLOR_TEXT_SECONDARY);
-        chevTv.setTextSize(15f);
-        chevTv.setTypeface(null, Typeface.BOLD);
-        btnMemberPill.addView(chevTv);
+        ImageView chevIv = new ImageView(context);
+        chevIv.setImageResource(R.drawable.ic_chevron_right);
+        chevIv.setColorFilter(UiHelper.COLOR_TEXT_SECONDARY, PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                UiHelper.dp(context, 14), UiHelper.dp(context, 14));
+        btnMemberPill.addView(chevIv, chLp);
         btnMemberPill.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1116,9 +1116,8 @@ public class PlayerScreenController {
         });
         bottomRow.addView(btnSpeedBar, rightMarginLp(8));
 
-        TextView btnMoreBar = makeTextPill(context, "Tùy chọn khác  ⌄", false);
+        LinearLayout btnMoreBar = makeTextTrailingIconPill(context, "Tùy chọn khác", R.drawable.ic_chevron_down, 12.5f);
         btnMoreBar.setId(View.generateViewId());
-        btnMoreBar.setTextSize(12.5f);
         btnMoreBar.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1226,9 +1225,9 @@ public class PlayerScreenController {
         subModalCard = new LinearLayout(context);
         subModalCard.setOrientation(LinearLayout.VERTICAL);
         subModalCard.setClipChildren(true);
-        subModalCard.setClipToPadding(true);
-        subModalCard.setPadding(UiHelper.dp(context, 22), UiHelper.dp(context, 16),
-                UiHelper.dp(context, 22), UiHelper.dp(context, 16));
+        subModalCard.setClipToPadding(false);
+        subModalCard.setPadding(UiHelper.dp(context, 16), UiHelper.dp(context, 16),
+                UiHelper.dp(context, 16), UiHelper.dp(context, 16));
         subModalCard.setBackground(UiHelper.createPillDrawable(
                 context, 24, Color.argb(236, 15, 18, 28), Color.argb(28, 255, 255, 255), 1f));
         subModalCard.setElevation(UiHelper.dp(context, 20));
@@ -1245,6 +1244,7 @@ public class PlayerScreenController {
         smHeader.setGravity(Gravity.CENTER_VERTICAL);
         smHeader.setClipChildren(false);
         smHeader.setClipToPadding(false);
+        smHeader.setPadding(UiHelper.dp(context, 6), 0, UiHelper.dp(context, 6), 0);
         LinearLayout.LayoutParams smhLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         smhLp.bottomMargin = UiHelper.dp(context, 8);
@@ -1280,14 +1280,14 @@ public class PlayerScreenController {
         subModalScroll.setClipToPadding(false);
         subModalScroll.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         subModalScroll.setClipToOutline(true);
-        subModalScroll.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 4),
-                UiHelper.dp(context, 6), UiHelper.dp(context, 20));
+        subModalScroll.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 6),
+                UiHelper.dp(context, 12), UiHelper.dp(context, 18));
         subModalBody = new LinearLayout(context);
         subModalBody.setOrientation(LinearLayout.VERTICAL);
         subModalBody.setClipChildren(false);
         subModalBody.setClipToPadding(false);
-        subModalBody.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 2),
-                UiHelper.dp(context, 2), UiHelper.dp(context, 4));
+        subModalBody.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 4),
+                UiHelper.dp(context, 4), UiHelper.dp(context, 6));
         subModalScroll.addView(subModalBody, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         currentModalScrollHeight = modalMaxH - UiHelper.dp(context, 92);
@@ -3045,8 +3045,8 @@ public class PlayerScreenController {
         epRv.setClipToPadding(false);
         epRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         epRv.setClipToOutline(true);
-        epRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 4),
-                UiHelper.dp(context, 4), UiHelper.dp(context, 8));
+        epRv.setPadding(UiHelper.dp(context, 14), UiHelper.dp(context, 6),
+                UiHelper.dp(context, 14), UiHelper.dp(context, 10));
         epRv.setTag(Integer.valueOf(currentIndex));
 
         epRv.setAdapter(new RecyclerView.Adapter<EpisodeModalHolder>() {
@@ -3068,7 +3068,7 @@ public class PlayerScreenController {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 10),
                         UiHelper.dp(context, 16), UiHelper.dp(context, 10));
-                applyPlayerFocusButton(row, context, 18, false, 1.03f);
+                applyPlayerFocusButton(row, context, 18, false, 1.015f);
 
                 FrameLayout thumbWrap = new FrameLayout(context);
                 thumbWrap.setBackground(UiHelper.createPillDrawable(
@@ -3349,7 +3349,7 @@ public class PlayerScreenController {
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(UiHelper.dp(context, 18), UiHelper.dp(context, 14),
                     UiHelper.dp(context, 18), UiHelper.dp(context, 14));
-            applyPlayerFocusButton(card, context, 18, active, 1.03f);
+            applyPlayerFocusButton(card, context, 18, active, 1.015f);
 
             LinearLayout left = new LinearLayout(context);
             left.setOrientation(LinearLayout.VERTICAL);
@@ -3844,7 +3844,7 @@ public class PlayerScreenController {
             });
             langRow.addView(btnLangOff, rightMarginLp(8));
 
-            TextView btnLangPrev = makeTextPill(context, "◀", false);
+            FrameLayout btnLangPrev = makeIconPill(context, R.drawable.ic_chevron_left);
             btnLangPrev.setId(View.generateViewId());
             btnLangPrev.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -3864,7 +3864,7 @@ public class PlayerScreenController {
             curLangLabel.setEllipsize(TextUtils.TruncateAt.END);
             langRow.addView(curLangLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-            TextView btnLangNext = makeTextPill(context, "▶", false);
+            FrameLayout btnLangNext = makeIconPill(context, R.drawable.ic_chevron_right);
             btnLangNext.setId(View.generateViewId());
             btnLangNext.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -4291,6 +4291,7 @@ public class PlayerScreenController {
         btnReload.setPadding(UiHelper.dp(context, 16), UiHelper.dp(context, 11),
                 UiHelper.dp(context, 16), UiHelper.dp(context, 11));
         btnReload.setTextSize(13.5f);
+        applyPlayerFocusButton(btnReload, context, 14, true, 1.015f);
         btnReload.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -4516,7 +4517,7 @@ public class PlayerScreenController {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(UiHelper.dp(context, 14), UiHelper.dp(context, 10),
                 UiHelper.dp(context, 14), UiHelper.dp(context, 10));
-        applyPlayerFocusButton(row, context, 14, false, 1.025f);
+        applyPlayerFocusButton(row, context, 14, false, 1.015f);
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -4652,7 +4653,7 @@ public class PlayerScreenController {
         tv.setMinWidth(UiHelper.dp(ctx, 40));
         tv.setMinHeight(UiHelper.dp(ctx, 34));
         tv.setPadding(UiHelper.dp(ctx, 12), UiHelper.dp(ctx, 4), UiHelper.dp(ctx, 12), UiHelper.dp(ctx, 4));
-        applyPlayerFocusButton(tv, ctx, 12, false, 1.08f);
+        applyPlayerFocusButton(tv, ctx, 12, false, 1.05f);
         return tv;
     }
 
@@ -4667,7 +4668,7 @@ public class PlayerScreenController {
         tv.setMaxLines(1);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setPadding(UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 8));
-        applyPlayerFocusButton(tv, ctx, 12, selected, 1.05f);
+        applyPlayerFocusButton(tv, ctx, 12, selected, 1.03f);
         return tv;
     }
 
@@ -4677,7 +4678,7 @@ public class PlayerScreenController {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 8));
-        applyPlayerFocusButton(chip, ctx, 12, selected, 1.05f);
+        applyPlayerFocusButton(chip, ctx, 12, selected, 1.03f);
 
         View dot = new View(ctx);
         dot.setBackground(UiHelper.createPillDrawable(ctx, 6, dotColor, Color.argb(140, 255, 255, 255), 1f));
@@ -4865,7 +4866,7 @@ public class PlayerScreenController {
         tv.setTextSize(12f);
         tv.setTypeface(null, Typeface.BOLD);
         tv.setPadding(UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 7), UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 7));
-        applyPlayerFocusButton(tv, ctx, 14, accent, 1.07f);
+        applyPlayerFocusButton(tv, ctx, 14, accent, 1.045f);
         return tv;
     }
 
@@ -4890,6 +4891,41 @@ public class PlayerScreenController {
         tv.setTypeface(null, Typeface.BOLD);
         row.addView(tv);
         return row;
+    }
+
+    private LinearLayout makeTextTrailingIconPill(Context ctx, String label, int iconRes, float textSizeSp) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 7), UiHelper.dp(ctx, 12), UiHelper.dp(ctx, 7));
+        applyPlayerFocusButton(row, ctx, 14, false, 1.07f);
+
+        TextView tv = new TextView(ctx);
+        tv.setText(label);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(textSizeSp);
+        tv.setTypeface(null, Typeface.BOLD);
+        row.addView(tv);
+
+        ImageView iv = new ImageView(ctx);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(UiHelper.COLOR_TEXT_SECONDARY, PorterDuff.Mode.SRC_IN);
+        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 14));
+        iLp.leftMargin = UiHelper.dp(ctx, 6);
+        row.addView(iv, iLp);
+        return row;
+    }
+
+    private FrameLayout makeIconPill(Context ctx, int iconRes) {
+        FrameLayout box = new FrameLayout(ctx);
+        box.setPadding(UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 7), UiHelper.dp(ctx, 10), UiHelper.dp(ctx, 7));
+        applyPlayerFocusButton(box, ctx, 14, false, 1.05f);
+
+        ImageView iv = new ImageView(ctx);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+        box.addView(iv, new FrameLayout.LayoutParams(UiHelper.dp(ctx, 16), UiHelper.dp(ctx, 16), Gravity.CENTER));
+        return box;
     }
 
     private FrameLayout makeHudCircleIcon(Context ctx, int iconRes, int sizeDp) {

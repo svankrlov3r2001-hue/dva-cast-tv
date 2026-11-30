@@ -58,7 +58,7 @@ public class LibraryScreenView extends FrameLayout {
         root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 16),
                 UiHelper.dp(context, 20), UiHelper.dp(context, 14));
         root.setClipChildren(true);
-        root.setClipToPadding(true);
+        root.setClipToPadding(false);
         addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -68,7 +68,8 @@ public class LibraryScreenView extends FrameLayout {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.setClipChildren(false);
         topRow.setClipToPadding(false);
-        topRow.setPadding(0, UiHelper.dp(context, 3), 0, UiHelper.dp(context, 3));
+        topRow.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 6),
+                UiHelper.dp(context, 8), UiHelper.dp(context, 6));
         LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         trLp.bottomMargin = UiHelper.dp(context, 10);
@@ -151,7 +152,7 @@ public class LibraryScreenView extends FrameLayout {
         gridRv.setClipToPadding(false);
         gridRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         gridRv.setClipToOutline(true);
-        gridRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 10), UiHelper.dp(context, 4), UiHelper.dp(context, 20));
+        gridRv.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 10), UiHelper.dp(context, 8), UiHelper.dp(context, 20));
         gridRv.setAdapter(adapter);
         UiHelper.attachLazyScrollLoader(gridRv);
         root.addView(gridRv, new LinearLayout.LayoutParams(

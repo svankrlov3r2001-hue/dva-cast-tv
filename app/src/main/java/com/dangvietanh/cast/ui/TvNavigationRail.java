@@ -35,7 +35,7 @@ import java.util.List;
 public class TvNavigationRail extends FrameLayout {
 
     public static final int COLLAPSED_WIDTH_DP = 64;
-    public static final int EXPANDED_WIDTH_DP = 208;
+    public static final int EXPANDED_WIDTH_DP = 212;
 
     public interface Listener {
         void onSelectTab(String tabId);
@@ -100,9 +100,9 @@ public class TvNavigationRail extends FrameLayout {
         railCard = new LinearLayout(context);
         railCard.setOrientation(LinearLayout.VERTICAL);
         railCard.setClipChildren(true);
-        railCard.setClipToPadding(true);
-        railCard.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 16),
-                UiHelper.dp(context, 8), UiHelper.dp(context, 14));
+        railCard.setClipToPadding(false);
+        railCard.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 16),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 14));
         railCard.setBackground(createSquareRailBackground(false));
         addView(railCard, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -148,8 +148,8 @@ public class TvNavigationRail extends FrameLayout {
         navCol.setOrientation(LinearLayout.VERTICAL);
         navCol.setClipChildren(false);
         navCol.setClipToPadding(false);
-        navCol.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 3),
-                UiHelper.dp(context, 2), UiHelper.dp(context, 3));
+        navCol.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 4),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 4));
         navScroll.addView(navCol, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         railCard.addView(navScroll, new LinearLayout.LayoutParams(
@@ -256,13 +256,15 @@ public class TvNavigationRail extends FrameLayout {
         statusChip.setOnFocusChangeListener(new OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                UiHelper.applyTvFocusEffect(v, v.getContext(), hasFocus, 1.04f, 4);
+                UiHelper.applyTvFocusEffect(v, v.getContext(), hasFocus, 1.015f, 4);
                 onRailChildFocusChanged(hasFocus);
             }
         });
         LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, UiHelper.dp(context, 42));
         scLp.topMargin = UiHelper.dp(context, 6);
+        scLp.leftMargin = UiHelper.dp(context, 6);
+        scLp.rightMargin = UiHelper.dp(context, 6);
         railCard.addView(statusChip, scLp);
         focusChain.add(statusChip);
 
@@ -358,7 +360,7 @@ public class TvNavigationRail extends FrameLayout {
         row.setOnFocusChangeListener(new OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                UiHelper.applyTvFocusEffect(v, v.getContext(), hasFocus, 1.04f, 4);
+                UiHelper.applyTvFocusEffect(v, v.getContext(), hasFocus, 1.015f, 4);
                 boolean bright = hasFocus || isActive;
                 iv.setColorFilter(bright ? Color.WHITE : UiHelper.COLOR_TEXT_MUTED, PorterDuff.Mode.SRC_IN);
                 tv.setTextColor(bright ? Color.WHITE : UiHelper.COLOR_TEXT_SECONDARY);
@@ -422,7 +424,7 @@ public class TvNavigationRail extends FrameLayout {
         // Brand row
         brandRow.setGravity(expand ? (Gravity.CENTER_VERTICAL | Gravity.START) : Gravity.CENTER);
         brandRow.setPadding(
-                UiHelper.dp(ctx, expand ? 10 : 4),
+                UiHelper.dp(ctx, expand ? 14 : 4),
                 UiHelper.dp(ctx, 4),
                 UiHelper.dp(ctx, expand ? 6 : 4),
                 UiHelper.dp(ctx, 14));

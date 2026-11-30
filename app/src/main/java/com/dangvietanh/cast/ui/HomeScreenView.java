@@ -991,9 +991,9 @@ public class HomeScreenView extends FrameLayout {
         final TextView descTv;
         final TextView btnPlay;
         final TextView btnWishlist;
-        final TextView btnInfo;
-        final TextView btnPrev;
-        final TextView btnNext;
+        final LinearLayout btnInfo;
+        final FrameLayout btnPrev;
+        final FrameLayout btnNext;
         final LinearLayout dotsRow;
 
         HeroHolder(Context ctx) {
@@ -1078,9 +1078,9 @@ public class HomeScreenView extends FrameLayout {
 
             btnPlay = makeHeroPill(ctx, "▶  Xem ngay", true);
             btnWishlist = makeHeroPill(ctx, "+  Thêm vào", false);
-            btnInfo = makeHeroPill(ctx, "ℹ  Thông tin", false);
-            btnPrev = makeCompactCircleArrow(ctx, "‹");
-            btnNext = makeCompactCircleArrow(ctx, "›");
+            btnInfo = makeHeroIconPill(ctx, R.drawable.ic_info, "Thông tin", false);
+            btnPrev = makeCompactCircleArrow(ctx, R.drawable.ic_chevron_left);
+            btnNext = makeCompactCircleArrow(ctx, R.drawable.ic_chevron_right);
 
             btnPlay.setId(View.generateViewId());
             btnWishlist.setId(View.generateViewId());
@@ -1262,15 +1262,40 @@ public class HomeScreenView extends FrameLayout {
             return tv;
         }
 
-        private TextView makeCompactCircleArrow(Context ctx, String text) {
+        private LinearLayout makeHeroIconPill(Context ctx, int iconRes, String text, boolean accent) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            row.setPadding(UiHelper.dp(ctx, 16), UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 18), UiHelper.dp(ctx, 8));
+            UiHelper.applyFocusableGlassButton(row, ctx, UiHelper.GLASS_RADIUS_DP, accent);
+
+            ImageView iv = new ImageView(ctx);
+            iv.setImageResource(iconRes);
+            iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(
+                    UiHelper.dp(ctx, 15), UiHelper.dp(ctx, 15));
+            iLp.rightMargin = UiHelper.dp(ctx, 7);
+            row.addView(iv, iLp);
+
             TextView tv = new TextView(ctx);
             tv.setText(text);
             tv.setTextColor(Color.WHITE);
-            tv.setTextSize(14f);
+            tv.setTextSize(12.5f);
             tv.setTypeface(null, Typeface.BOLD);
-            tv.setGravity(Gravity.CENTER);
-            UiHelper.applyCircularIconButtonStyle(tv, ctx, 30);
-            return tv;
+            row.addView(tv);
+            return row;
+        }
+
+        private FrameLayout makeCompactCircleArrow(Context ctx, int iconRes) {
+            FrameLayout box = new FrameLayout(ctx);
+            UiHelper.applyCircularIconButtonStyle(box, ctx, 30);
+
+            ImageView iv = new ImageView(ctx);
+            iv.setImageResource(iconRes);
+            iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            box.addView(iv, new FrameLayout.LayoutParams(
+                    UiHelper.dp(ctx, 16), UiHelper.dp(ctx, 16), Gravity.CENTER));
+            return box;
         }
 
         private LinearLayout.LayoutParams heroBtnLp(Context ctx, int rightMarginDp) {

@@ -393,8 +393,8 @@ public class MovieDetailScreenView extends FrameLayout {
         seasonTabsRow.setOrientation(LinearLayout.HORIZONTAL);
         seasonTabsRow.setClipChildren(false);
         seasonTabsRow.setClipToPadding(false);
-        seasonTabsRow.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 3),
-                UiHelper.dp(context, 2), UiHelper.dp(context, 3));
+        seasonTabsRow.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 5),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 5));
         seasonScroll.addView(seasonTabsRow);
         epHdrRow.addView(seasonScroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -445,6 +445,9 @@ public class MovieDetailScreenView extends FrameLayout {
         sourcesRow = new LinearLayout(context);
         sourcesRow.setOrientation(LinearLayout.HORIZONTAL);
         sourcesRow.setClipChildren(false);
+        sourcesRow.setClipToPadding(false);
+        sourcesRow.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 6),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 6));
         srcScroll.addView(sourcesRow);
         sourcesSection.addView(srcScroll);
         contentCol.addView(sourcesSection, secLp);
@@ -463,6 +466,9 @@ public class MovieDetailScreenView extends FrameLayout {
         castRow = new LinearLayout(context);
         castRow.setOrientation(LinearLayout.HORIZONTAL);
         castRow.setClipChildren(false);
+        castRow.setClipToPadding(false);
+        castRow.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 6),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 6));
         castScroll.addView(castRow);
         castSection.addView(castScroll);
         contentCol.addView(castSection, secLp);

@@ -125,6 +125,12 @@ public final class UpdateHistoryStore {
     private static List<HistoryEntry> getBuiltInEntries() {
         List<HistoryEntry> list = new ArrayList<>();
 
+        List<String> v29 = new ArrayList<>();
+        v29.add("Khắc phục triệt để tình trạng viền sáng khi chọn bị cắt lẹm ở mép nút trên thanh điều hướng, trang Danh sách, Khám phá và các bảng tùy chọn trình phát");
+        v29.add("Thay thế toàn bộ mũi tên và biểu tượng điều hướng bằng đồ họa sắc nét, căn giữa chuẩn xác ở thanh điều khiển trình phát và màn hình Trang chủ");
+        v29.add("Căn thẳng hàng đồng bộ cột biểu tượng trên thanh điều hướng bên trái giúp giao diện gọn gàng và cân đối hơn");
+        list.add(new HistoryEntry(29L, "4.7.4", "01/12/2026", "Hoàn Thiện Viền Chọn Trọn Vẹn & Căn Chuẩn Biểu Tượng Toàn Ứng Dụng", v29));
+
         List<String> v28 = new ArrayList<>();
         v28.add("Tối ưu hiệu năng hiển thị trên máy chiếu và TV cấu hình nhẹ: chỉ tải hình ảnh các mục đang hiện trên màn hình và giải phóng ảnh khi cuộn qua");
         v28.add("Khắc phục triệt để lỗi danh sách phim và các bảng tùy chọn trình phát bị cuộn đè lên thanh lọc hoặc tiêu đề bảng");

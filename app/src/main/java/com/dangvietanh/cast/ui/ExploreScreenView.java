@@ -69,7 +69,7 @@ public class ExploreScreenView extends FrameLayout {
         root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 14),
                 UiHelper.dp(context, 20), UiHelper.dp(context, 12));
         root.setClipChildren(true);
-        root.setClipToPadding(true);
+        root.setClipToPadding(false);
         addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -96,8 +96,8 @@ public class ExploreScreenView extends FrameLayout {
         filterCard.setOrientation(LinearLayout.VERTICAL);
         filterCard.setClipChildren(true);
         filterCard.setClipToPadding(false);
-        filterCard.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 7),
-                UiHelper.dp(context, 12), UiHelper.dp(context, 5));
+        filterCard.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 7),
+                UiHelper.dp(context, 8), UiHelper.dp(context, 5));
         filterCard.setBackground(UiHelper.createPillDrawable(
                 context, 16, Color.argb(232, 16, 19, 29), Color.argb(26, 255, 255, 255), 1f));
         filterCard.setElevation(UiHelper.dp(context, 8));
@@ -133,8 +133,8 @@ public class ExploreScreenView extends FrameLayout {
         gridRv.setClipToPadding(false);
         gridRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         gridRv.setClipToOutline(true);
-        gridRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 10),
-                UiHelper.dp(context, 4), UiHelper.dp(context, 14));
+        gridRv.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 10),
+                UiHelper.dp(context, 8), UiHelper.dp(context, 14));
         gridRv.setAdapter(adapter);
         UiHelper.attachLazyScrollLoader(gridRv);
         root.addView(gridRv, new LinearLayout.LayoutParams(
@@ -213,7 +213,7 @@ public class ExploreScreenView extends FrameLayout {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        row.setPadding(UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3));
+        row.setPadding(UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 5), UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 5));
         hsv.addView(row);
         strip.addView(hsv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
