@@ -402,7 +402,7 @@ public class PlayerScreenController {
         detachedBufferingHost.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), UiHelper.GLASS_RADIUS_DP));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), UiHelper.GLASS_RADIUS_DP));
             }
         });
         detachedBufferingHost.setClipToOutline(true);
@@ -830,7 +830,7 @@ public class PlayerScreenController {
         centerPlayWrap.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), UiHelper.GLASS_RADIUS_DP));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), UiHelper.GLASS_RADIUS_DP));
             }
         });
         centerPlayWrap.setClipToOutline(true);
@@ -2929,7 +2929,7 @@ public class PlayerScreenController {
         thumbWrap.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), 12));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 12));
             }
         });
         thumbWrap.setClipToOutline(true);
@@ -4114,7 +4114,7 @@ public class PlayerScreenController {
             posterWrap.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View v, Outline outline) {
-                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), 16));
+                    UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 16));
                 }
             });
             posterWrap.setClipToOutline(true);
@@ -4570,7 +4570,7 @@ public class PlayerScreenController {
         view.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), radiusDp));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), radiusDp));
             }
         });
         view.setClipToOutline(true);
@@ -4666,7 +4666,7 @@ public class PlayerScreenController {
         box.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), UiHelper.GLASS_RADIUS_DP));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), UiHelper.GLASS_RADIUS_DP));
             }
         });
         box.setClipToOutline(true);
@@ -4726,7 +4726,7 @@ public class PlayerScreenController {
         box.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), UiHelper.GLASS_RADIUS_DP));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), UiHelper.GLASS_RADIUS_DP));
             }
         });
         box.setClipToOutline(true);

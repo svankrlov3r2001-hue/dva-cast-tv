@@ -78,7 +78,7 @@ public final class UpdateHistoryStore {
                 return entry.date;
             }
         }
-        return "29/11/2026";
+        return "30/11/2026";
     }
 
     private static List<HistoryEntry> parseServerJson(String rawJson) {
@@ -124,6 +124,11 @@ public final class UpdateHistoryStore {
 
     private static List<HistoryEntry> getBuiltInEntries() {
         List<HistoryEntry> list = new ArrayList<>();
+
+        List<String> v27 = new ArrayList<>();
+        v27.add("Khắc phục triệt để lỗi bo tròn góc nút bấm và thẻ hiển thị bị gãy nhọn hai đầu trên một số dòng máy chiếu và TV Android");
+        v27.add("Đồng bộ lại độ cong bo góc tự động theo kích thước thực tế của từng nút và khung kính mờ trên toàn bộ ứng dụng");
+        list.add(new HistoryEntry(27L, "4.7.2", "30/11/2026", "Sửa Lỗi Gãy Bo Góc Nút Bấm Trên Máy Chiếu & TV Android", v27));
 
         List<String> v26 = new ArrayList<>();
         v26.add("Không lưu phiên đăng nhập trên thiết bị: mỗi lần mở lại ứng dụng sẽ tự động quay về màn hình đăng nhập để quét mã QR hoặc nhập mã thiết bị 9 số mới");

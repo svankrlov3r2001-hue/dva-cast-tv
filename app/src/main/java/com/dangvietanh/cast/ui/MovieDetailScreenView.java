@@ -191,7 +191,7 @@ public class MovieDetailScreenView extends FrameLayout {
         posterWrap.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), 14));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 14));
             }
         });
         posterWrap.setClipToOutline(true);
@@ -1208,7 +1208,7 @@ public class MovieDetailScreenView extends FrameLayout {
             card.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View v, Outline outline) {
-                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), radiusDp));
+                    UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), radiusDp));
                 }
             });
             card.setClipToOutline(true);

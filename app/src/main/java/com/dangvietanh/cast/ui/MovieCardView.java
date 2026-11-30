@@ -174,7 +174,7 @@ public final class MovieCardView {
         posterContainer.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), UiHelper.dp(v.getContext(), radiusDp));
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), radiusDp));
             }
         });
         posterContainer.setClipToOutline(true);

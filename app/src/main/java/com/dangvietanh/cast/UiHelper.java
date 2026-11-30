@@ -255,7 +255,8 @@ public final class UiHelper {
                     lastW = w;
                     lastH = h;
                     rectF.set(b);
-                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, Math.min(w, h) * 0.5f) : 0f;
+                    float maxRadius = (float) Math.floor(Math.min(w, h) * 0.5f);
+                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
                     clipPath.reset();
                     if (effRadius > 0f) {
                         clipPath.addRoundRect(rectF, effRadius, effRadius, Path.Direction.CW);
@@ -306,7 +307,8 @@ public final class UiHelper {
                 canvas.restore();
 
                 if (isFocused) {
-                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, Math.min(w, h) * 0.5f) : 0f;
+                    float maxRadius = (float) Math.floor(Math.min(w, h) * 0.5f);
+                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
                     if (effRadius > 0f) {
                         float innerRadius = Math.max(0f, effRadius - strokePx * 0.5f);
                         canvas.drawRoundRect(borderRect, innerRadius, innerRadius, borderPaint);
@@ -573,6 +575,16 @@ public final class UiHelper {
         return isDescendantOf(focused, activeContainer);
     }
 
+    public static void setClampedRoundRectOutline(Outline outline, View v, float radiusPx) {
+        if (outline == null || v == null) return;
+        int w = v.getWidth();
+        int h = v.getHeight();
+        if (w <= 0 || h <= 0) return;
+        float maxRadius = (float) Math.floor(Math.min(w, h) * 0.5f);
+        float clamped = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
+        outline.setRoundRect(0, 0, w, h, clamped);
+    }
+
     private static void applyElevationAndOutline(final View view, final Context ctx, final int radiusDp, int shadowDp) {
         view.setElevation(dp(ctx, shadowDp));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -582,7 +594,7 @@ public final class UiHelper {
         view.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(ctx, radiusDp));
+                setClampedRoundRectOutline(outline, v, dpF(ctx, radiusDp));
             }
         });
         view.setClipToOutline(true);
