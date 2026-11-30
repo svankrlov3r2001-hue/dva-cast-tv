@@ -545,12 +545,6 @@ public class MovieDetailScreenView extends FrameLayout {
     }
 
     @Override
-    protected void onDetachedFromWindow() {
-        lazyHandler.removeCallbacksAndMessages(null);
-        super.onDetachedFromWindow();
-    }
-
-    @Override
     public boolean requestFocus(int direction, Rect previouslyFocusedRect) {
         if (errorBox != null && errorBox.getVisibility() == VISIBLE && btnRetry != null) {
             return UiHelper.requestTvFocus(btnRetry);
@@ -646,6 +640,7 @@ public class MovieDetailScreenView extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         stopSkeletonPulse();
+        lazyHandler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
 
