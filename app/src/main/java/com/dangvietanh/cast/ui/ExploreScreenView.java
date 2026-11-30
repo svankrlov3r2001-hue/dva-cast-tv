@@ -2,12 +2,14 @@ package com.dangvietanh.cast.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -64,10 +66,10 @@ public class ExploreScreenView extends FrameLayout {
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 16),
-                UiHelper.dp(context, 20), UiHelper.dp(context, 14));
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
+        root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 14),
+                UiHelper.dp(context, 20), UiHelper.dp(context, 12));
+        root.setClipChildren(true);
+        root.setClipToPadding(true);
         addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -77,7 +79,7 @@ public class ExploreScreenView extends FrameLayout {
         TextView hdr = new TextView(context);
         hdr.setText("Khám phá kho phim");
         hdr.setTextColor(Color.WHITE);
-        hdr.setTextSize(18f);
+        hdr.setTextSize(17.5f);
         hdr.setTypeface(null, Typeface.BOLD);
         hdrRow.addView(hdr, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -86,39 +88,55 @@ public class ExploreScreenView extends FrameLayout {
         hdrRow.addView(spinner, new LinearLayout.LayoutParams(UiHelper.dp(context, 20), UiHelper.dp(context, 20)));
         LinearLayout.LayoutParams hrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hrLp.bottomMargin = UiHelper.dp(context, 10);
+        hrLp.bottomMargin = UiHelper.dp(context, 8);
         root.addView(hdrRow, hrLp);
 
-        // Filter Panel (Compact Frosted Surface)
+        // Filter Panel (Compact Frosted Surface with solid contrast and row labels)
         LinearLayout filterCard = new LinearLayout(context);
         filterCard.setOrientation(LinearLayout.VERTICAL);
-        filterCard.setClipChildren(false);
+        filterCard.setClipChildren(true);
         filterCard.setClipToPadding(false);
-        filterCard.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 8),
-                UiHelper.dp(context, 12), UiHelper.dp(context, 4));
-        UiHelper.applyGlassCardStyle(filterCard, context, 14, UiHelper.COLOR_SURFACE_GLASS, 12);
-        filterCard.setClipToOutline(false);
+        filterCard.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 7),
+                UiHelper.dp(context, 12), UiHelper.dp(context, 5));
+        filterCard.setBackground(UiHelper.createPillDrawable(
+                context, 16, Color.argb(232, 16, 19, 29), Color.argb(26, 255, 255, 255), 1f));
+        filterCard.setElevation(UiHelper.dp(context, 8));
+        filterCard.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 16));
+            }
+        });
+        filterCard.setClipToOutline(true);
         LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fcLp.bottomMargin = UiHelper.dp(context, 10);
+        fcLp.bottomMargin = UiHelper.dp(context, 6);
 
-        typeRow = createFilterStrip(context, filterCard);
-        sortRow = createFilterStrip(context, filterCard);
-        genreRow = createFilterStrip(context, filterCard);
-        countryRow = createFilterStrip(context, filterCard);
+        typeRow = createFilterStrip(context, filterCard, "Loại", false);
+        sortRow = createFilterStrip(context, filterCard, "Sắp xếp", false);
+        genreRow = createFilterStrip(context, filterCard, "Thể loại", false);
+        countryRow = createFilterStrip(context, filterCard, "Quốc gia", true);
         root.addView(filterCard, fcLp);
 
         gridRv = new RecyclerView(context);
         gridRv.setId(View.generateViewId());
         UiHelper.makeNonFocusable(gridRv);
-        gridRv.setLayoutManager(new GridLayoutManager(context, 5));
+        GridLayoutManager exploreLm = new GridLayoutManager(context, 5);
+        exploreLm.setItemPrefetchEnabled(false);
+        gridRv.setLayoutManager(exploreLm);
         gridRv.setItemAnimator(null);
+        gridRv.setItemViewCacheSize(0);
+        gridRv.setHasFixedSize(true);
         gridRv.setVerticalScrollBarEnabled(false);
         gridRv.setHorizontalScrollBarEnabled(false);
-        gridRv.setClipChildren(false);
+        gridRv.setClipChildren(true);
         gridRv.setClipToPadding(false);
-        gridRv.setPadding(0, UiHelper.dp(context, 6), 0, UiHelper.dp(context, 14));
+        gridRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        gridRv.setClipToOutline(true);
+        gridRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 10),
+                UiHelper.dp(context, 4), UiHelper.dp(context, 14));
         gridRv.setAdapter(adapter);
+        UiHelper.attachLazyScrollLoader(gridRv);
         root.addView(gridRv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -167,23 +185,56 @@ public class ExploreScreenView extends FrameLayout {
         renderStaticFilters();
     }
 
-    private LinearLayout createFilterStrip(Context ctx, LinearLayout parent) {
+    private LinearLayout createFilterStrip(Context ctx, LinearLayout parent, String label, boolean isLastRow) {
+        LinearLayout strip = new LinearLayout(ctx);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setClipChildren(false);
+        strip.setClipToPadding(false);
+
+        TextView lblTv = new TextView(ctx);
+        lblTv.setText(label);
+        lblTv.setTextColor(UiHelper.COLOR_TEXT_MUTED);
+        lblTv.setTextSize(10.5f);
+        lblTv.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
+                UiHelper.dp(ctx, 56), LinearLayout.LayoutParams.WRAP_CONTENT);
+        lblLp.rightMargin = UiHelper.dp(ctx, 4);
+        strip.addView(lblTv, lblLp);
+
         HorizontalScrollView hsv = new HorizontalScrollView(ctx);
         UiHelper.makeNonFocusable(hsv);
         hsv.setHorizontalScrollBarEnabled(false);
-        hsv.setClipChildren(false);
+        hsv.setClipChildren(true);
         hsv.setClipToPadding(false);
+        hsv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        hsv.setClipToOutline(true);
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        row.setPadding(UiHelper.dp(ctx, 2), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 2), UiHelper.dp(ctx, 3));
+        row.setPadding(UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 3));
         hsv.addView(row);
+        strip.addView(hsv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = UiHelper.dp(ctx, 4);
-        parent.addView(hsv, lp);
+        lp.bottomMargin = isLastRow ? 0 : UiHelper.dp(ctx, 2);
+        parent.addView(strip, lp);
         return row;
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (visibility == VISIBLE && gridRv != null) {
+            gridRv.post(new Runnable() {
+                @Override
+                public void run() {
+                    UiHelper.triggerVisibleLazyLoads(gridRv);
+                }
+            });
+        }
     }
 
     public void onOpened() {
@@ -242,9 +293,9 @@ public class ExploreScreenView extends FrameLayout {
 
         sortRow.removeAllViews();
         addSortChip("latest", "Mới cập nhật");
+        addSortChip("year", "Mới phát hành");
         addSortChip("popular", "Xem nhiều");
         addSortChip("rating", "IMDb cao");
-        addSortChip("year", "Mới phát hành");
     }
 
     private void renderDynamicFilters() {
@@ -336,17 +387,17 @@ public class ExploreScreenView extends FrameLayout {
         TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setTextColor(Color.WHITE);
-        tv.setTextSize(12.5f);
+        tv.setTextSize(11.5f);
         tv.setTypeface(null, Typeface.BOLD);
-        tv.setPadding(UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 7), UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 7));
-        UiHelper.applyFocusableGlassButton(tv, ctx, 20, selected);
+        tv.setPadding(UiHelper.dp(ctx, 12), UiHelper.dp(ctx, 4.5f), UiHelper.dp(ctx, 12), UiHelper.dp(ctx, 4.5f));
+        UiHelper.applyFocusableGlassButton(tv, ctx, 16, selected);
         return tv;
     }
 
     private LinearLayout.LayoutParams chipLp() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = UiHelper.dp(getContext(), 8);
+        lp.rightMargin = UiHelper.dp(getContext(), 6);
         return lp;
     }
 
@@ -416,7 +467,7 @@ public class ExploreScreenView extends FrameLayout {
                 });
     }
 
-    private class GridAdapter extends RecyclerView.Adapter<MovieCardView.Holder> {
+    private class GridAdapter extends MovieCardView.LazyAdapter {
         @NonNull
         @Override
         public MovieCardView.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -436,7 +487,12 @@ public class ExploreScreenView extends FrameLayout {
             holder.itemView.setOnKeyListener(new OnKeyListener() {
                 @Override
                 public boolean onKey(View v, int keyCode, KeyEvent event) {
-                    if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_UP && pos < 5 && countryRow.getChildCount() > 0) {
+                        UiHelper.requestTvFocus(countryRow.getChildAt(0));
+                        return true;
+                    }
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                         int total = items.size();
                         int lastRow = (total - 1) / 5;
                         int curRow = pos / 5;

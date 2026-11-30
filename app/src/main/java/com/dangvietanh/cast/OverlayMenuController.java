@@ -457,8 +457,10 @@ public class OverlayMenuController {
         historyScrollView.setVerticalScrollBarEnabled(true);
         historyScrollView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         historyScrollView.setFocusable(false);
-        historyScrollView.setClipChildren(false);
+        historyScrollView.setClipChildren(true);
         historyScrollView.setClipToPadding(false);
+        historyScrollView.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+        historyScrollView.setClipToOutline(true);
 
         historyListContainer = new LinearLayout(context);
         historyListContainer.setOrientation(LinearLayout.VERTICAL);

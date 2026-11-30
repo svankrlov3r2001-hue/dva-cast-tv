@@ -99,8 +99,8 @@ public class TvNavigationRail extends FrameLayout {
 
         railCard = new LinearLayout(context);
         railCard.setOrientation(LinearLayout.VERTICAL);
-        railCard.setClipChildren(false);
-        railCard.setClipToPadding(false);
+        railCard.setClipChildren(true);
+        railCard.setClipToPadding(true);
         railCard.setPadding(UiHelper.dp(context, 8), UiHelper.dp(context, 16),
                 UiHelper.dp(context, 8), UiHelper.dp(context, 14));
         railCard.setBackground(createSquareRailBackground(false));
@@ -140,12 +140,16 @@ public class TvNavigationRail extends FrameLayout {
         ScrollView navScroll = new ScrollView(context);
         UiHelper.makeNonFocusable(navScroll);
         navScroll.setVerticalScrollBarEnabled(false);
-        navScroll.setClipChildren(false);
+        navScroll.setClipChildren(true);
         navScroll.setClipToPadding(false);
+        navScroll.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+        navScroll.setClipToOutline(true);
         LinearLayout navCol = new LinearLayout(context);
         navCol.setOrientation(LinearLayout.VERTICAL);
         navCol.setClipChildren(false);
         navCol.setClipToPadding(false);
+        navCol.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 3),
+                UiHelper.dp(context, 2), UiHelper.dp(context, 3));
         navScroll.addView(navCol, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         railCard.addView(navScroll, new LinearLayout.LayoutParams(

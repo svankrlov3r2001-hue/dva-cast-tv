@@ -125,6 +125,12 @@ public final class UpdateHistoryStore {
     private static List<HistoryEntry> getBuiltInEntries() {
         List<HistoryEntry> list = new ArrayList<>();
 
+        List<String> v28 = new ArrayList<>();
+        v28.add("Tối ưu hiệu năng hiển thị trên máy chiếu và TV cấu hình nhẹ: chỉ tải hình ảnh các mục đang hiện trên màn hình và giải phóng ảnh khi cuộn qua");
+        v28.add("Khắc phục triệt để lỗi danh sách phim và các bảng tùy chọn trình phát bị cuộn đè lên thanh lọc hoặc tiêu đề bảng");
+        v28.add("Thiết kế lại bộ lọc trang Khám phá gọn gàng, rõ nhãn và ưu tiên hiển thị phim năm mới nhất trên toàn bộ hệ thống");
+        list.add(new HistoryEntry(28L, "4.7.3", "30/11/2026", "Tối Ưu Tải Ảnh Theo Màn Hình, Sửa Lỗi Đè Bảng & Ưu Tiên Phim Mới Nhất", v28));
+
         List<String> v27 = new ArrayList<>();
         v27.add("Khắc phục triệt để lỗi bo tròn góc nút bấm và thẻ hiển thị bị gãy nhọn hai đầu trên một số dòng máy chiếu và TV Android");
         v27.add("Đồng bộ lại độ cong bo góc tự động theo kích thước thực tế của từng nút và khung kính mờ trên toàn bộ ứng dụng");

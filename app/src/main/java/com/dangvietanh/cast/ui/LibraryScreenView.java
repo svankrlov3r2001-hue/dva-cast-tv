@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -56,8 +57,8 @@ public class LibraryScreenView extends FrameLayout {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(UiHelper.dp(context, 20), UiHelper.dp(context, 16),
                 UiHelper.dp(context, 20), UiHelper.dp(context, 14));
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
+        root.setClipChildren(true);
+        root.setClipToPadding(true);
         addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -138,14 +139,21 @@ public class LibraryScreenView extends FrameLayout {
         gridRv = new RecyclerView(context);
         gridRv.setId(View.generateViewId());
         UiHelper.makeNonFocusable(gridRv);
-        gridRv.setLayoutManager(new GridLayoutManager(context, 5));
+        GridLayoutManager libLm = new GridLayoutManager(context, 5);
+        libLm.setItemPrefetchEnabled(false);
+        gridRv.setLayoutManager(libLm);
         gridRv.setItemAnimator(null);
+        gridRv.setItemViewCacheSize(0);
+        gridRv.setHasFixedSize(true);
         gridRv.setVerticalScrollBarEnabled(false);
         gridRv.setHorizontalScrollBarEnabled(false);
-        gridRv.setClipChildren(false);
+        gridRv.setClipChildren(true);
         gridRv.setClipToPadding(false);
-        gridRv.setPadding(0, UiHelper.dp(context, 6), 0, UiHelper.dp(context, 24));
+        gridRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        gridRv.setClipToOutline(true);
+        gridRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 10), UiHelper.dp(context, 4), UiHelper.dp(context, 20));
         gridRv.setAdapter(adapter);
+        UiHelper.attachLazyScrollLoader(gridRv);
         root.addView(gridRv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -169,6 +177,19 @@ public class LibraryScreenView extends FrameLayout {
         tabWatchedBtn.setOnKeyListener(tabDownToGrid);
         refreshBtn.setNextFocusLeftId(tabWatchedBtn.getId());
         refreshBtn.setOnKeyListener(tabDownToGrid);
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (visibility == VISIBLE && gridRv != null) {
+            gridRv.post(new Runnable() {
+                @Override
+                public void run() {
+                    UiHelper.triggerVisibleLazyLoads(gridRv);
+                }
+            });
+        }
     }
 
     public void requestInitialFocus() {
@@ -252,7 +273,7 @@ public class LibraryScreenView extends FrameLayout {
         return tv;
     }
 
-    private class GridAdapter extends RecyclerView.Adapter<MovieCardView.Holder> {
+    private class GridAdapter extends MovieCardView.LazyAdapter {
         @NonNull
         @Override
         public MovieCardView.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {

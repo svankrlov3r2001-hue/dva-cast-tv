@@ -44,6 +44,26 @@ public final class MovieCardView {
         void onMovieFocused(Models.MovieItem item, boolean hasFocus);
     }
 
+    public static abstract class LazyAdapter extends RecyclerView.Adapter<Holder> {
+        @Override
+        public void onViewAttachedToWindow(Holder holder) {
+            super.onViewAttachedToWindow(holder);
+            holder.scheduleLazyLoad();
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(Holder holder) {
+            holder.clearImageOnDetach();
+            super.onViewDetachedFromWindow(holder);
+        }
+
+        @Override
+        public void onViewRecycled(Holder holder) {
+            holder.clearImageOnRecycle();
+            super.onViewRecycled(holder);
+        }
+    }
+
     private MovieCardView() {
     }
 
@@ -62,8 +82,10 @@ public final class MovieCardView {
         return TYPE_VERTICAL;
     }
 
-    public static final class Holder extends RecyclerView.ViewHolder {
+    public static final class Holder extends RecyclerView.ViewHolder implements UiHelper.LazyImageHolder {
         public final int cardType;
+        public final int targetImgW;
+        public final int targetImgH;
         public final FrameLayout posterContainer;
         public final ImageView posterIv;
         public final View focusBorderOverlay;
@@ -77,8 +99,19 @@ public final class MovieCardView {
         public final TextView subTv;
         public final TextView rankTv;
         public Models.MovieItem boundItem;
+        private String pendingPrimaryUrl = "";
+        private String pendingFallbackUrl = "";
+        private boolean imageLoaded = false;
+        private final Runnable lazyCheckRunnable = new Runnable() {
+            @Override
+            public void run() {
+                loadImageIfVisible();
+            }
+        };
 
         private Holder(int cardType,
+                       int targetImgW,
+                       int targetImgH,
                        View root,
                        FrameLayout posterContainer,
                        ImageView posterIv,
@@ -94,6 +127,8 @@ public final class MovieCardView {
                        TextView rankTv) {
             super(root);
             this.cardType = cardType;
+            this.targetImgW = targetImgW;
+            this.targetImgH = targetImgH;
             this.posterContainer = posterContainer;
             this.posterIv = posterIv;
             this.focusBorderOverlay = focusBorderOverlay;
@@ -106,6 +141,47 @@ public final class MovieCardView {
             this.titleTv = titleTv;
             this.subTv = subTv;
             this.rankTv = rankTv;
+        }
+
+        public void scheduleLazyLoad() {
+            itemView.removeCallbacks(lazyCheckRunnable);
+            itemView.post(lazyCheckRunnable);
+        }
+
+        @Override
+        public void loadImageIfVisible() {
+            if (imageLoaded) return;
+            if (itemView.getParent() instanceof RecyclerView) {
+                if (((RecyclerView) itemView.getParent()).getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) {
+                    return;
+                }
+            }
+            if (!UiHelper.isViewVisibleOnScreen(itemView)) return;
+            if (pendingPrimaryUrl.isEmpty() && pendingFallbackUrl.isEmpty()) {
+                posterIv.setImageResource(R.drawable.default_poster);
+                imageLoaded = true;
+                return;
+            }
+            imageLoaded = true;
+            UiHelper.safeLoadImageWithFallback(
+                    posterIv, pendingPrimaryUrl, pendingFallbackUrl,
+                    R.drawable.default_poster, 0, targetImgW, targetImgH);
+        }
+
+        @Override
+        public void clearImageOnDetach() {
+            itemView.removeCallbacks(lazyCheckRunnable);
+            imageLoaded = false;
+            UiHelper.clearImage(posterIv);
+        }
+
+        @Override
+        public void clearImageOnRecycle() {
+            itemView.removeCallbacks(lazyCheckRunnable);
+            imageLoaded = false;
+            pendingPrimaryUrl = "";
+            pendingFallbackUrl = "";
+            UiHelper.clearImage(posterIv);
         }
     }
 
@@ -301,7 +377,7 @@ public final class MovieCardView {
             cardBody.addView(subTv, sLp);
         }
 
-        final Holder holder = new Holder(cardType, outer, posterContainer, posterIv, focusBorderOverlay,
+        final Holder holder = new Holder(cardType, posterW, posterH, outer, posterContainer, posterIv, focusBorderOverlay,
                 badgeLeftTv, badgeRightTv, progressTrack, progressFill, overlayTitleTv, playBadge,
                 titleTv, subTv, rankTv);
 
@@ -314,25 +390,13 @@ public final class MovieCardView {
             }
         });
 
-        final float baseElev = UiHelper.dp(ctx, 6);
-        final float focusElev = UiHelper.dp(ctx, 22);
         final Context fCtx = ctx;
         final TextView refTitleTv = titleTv;
         outer.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 UiHelper.applyTvFocusEffect(v, fCtx, hasFocus, UiHelper.FOCUS_SCALE_DEFAULT, 6);
-                posterContainer.setElevation(hasFocus ? focusElev : baseElev);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    if (hasFocus) {
-                        posterContainer.setOutlineSpotShadowColor(UiHelper.COLOR_FOCUS_SHADOW_SPOT);
-                        posterContainer.setOutlineAmbientShadowColor(UiHelper.COLOR_FOCUS_SHADOW_AMBIENT);
-                    } else {
-                        posterContainer.setOutlineSpotShadowColor(UiHelper.COLOR_GLASS_SHADOW_SPOT);
-                        posterContainer.setOutlineAmbientShadowColor(UiHelper.COLOR_GLASS_SHADOW_AMBIENT);
-                    }
-                }
-                focusBorderOverlay.animate().alpha(hasFocus ? 1f : 0f).setDuration(130).start();
+                focusBorderOverlay.animate().alpha(hasFocus ? 1f : 0f).setDuration(95).start();
                 if (refTitleTv != null) {
                     refTitleTv.setTextColor(hasFocus ? Color.WHITE : UiHelper.COLOR_TEXT_PRIMARY);
                 }
@@ -353,7 +417,15 @@ public final class MovieCardView {
         boolean isLandscape = (cardType == TYPE_LANDSCAPE || cardType == TYPE_ANIME_HERO);
         String primaryUrl = isLandscape ? item.getLandscapeUrl() : item.getPortraitUrl();
         String fallbackUrl = isLandscape ? item.getPortraitUrl() : item.getLandscapeUrl();
-        UiHelper.safeLoadImageWithFallback(h.posterIv, primaryUrl, fallbackUrl, R.drawable.default_poster, 0);
+        String safePrimary = primaryUrl != null ? primaryUrl.trim() : "";
+        String safeFallback = fallbackUrl != null ? fallbackUrl.trim() : "";
+        if (!h.imageLoaded || !safePrimary.equals(h.pendingPrimaryUrl) || !safeFallback.equals(h.pendingFallbackUrl)) {
+            h.pendingPrimaryUrl = safePrimary;
+            h.pendingFallbackUrl = safeFallback;
+            h.imageLoaded = false;
+            UiHelper.clearImage(h.posterIv);
+            h.scheduleLazyLoad();
+        }
 
         String leftBadge = item.episodeBadge != null && !item.episodeBadge.isEmpty()
                 ? item.episodeBadge

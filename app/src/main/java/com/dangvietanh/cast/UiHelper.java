@@ -23,6 +23,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.SystemClock;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -40,6 +42,8 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DecodeFormat;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.load.resource.bitmap.CenterCrop;
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 import com.bumptech.glide.request.RequestOptions;
@@ -232,9 +236,9 @@ public final class UiHelper {
             private final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Path clipPath = new Path();
             private final RectF rectF = new RectF();
             private final RectF borderRect = new RectF();
+            private float cachedRadius = 0f;
             private int lastW = -1;
             private int lastH = -1;
 
@@ -256,13 +260,7 @@ public final class UiHelper {
                     lastH = h;
                     rectF.set(b);
                     float maxRadius = (float) Math.floor(Math.min(w, h) * 0.5f);
-                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
-                    clipPath.reset();
-                    if (effRadius > 0f) {
-                        clipPath.addRoundRect(rectF, effRadius, effRadius, Path.Direction.CW);
-                    } else {
-                        clipPath.addRect(rectF, Path.Direction.CW);
-                    }
+                    cachedRadius = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
                     float halfStroke = strokePx * 0.5f;
                     borderRect.set(
                             rectF.left + halfStroke,
@@ -292,25 +290,24 @@ public final class UiHelper {
                                 Shader.TileMode.CLAMP));
                     } else {
                         sheenPaint.setShader(new LinearGradient(
-                                0, 0, 0, Math.max(1f, h * 0.26f),
-                                Color.argb(16, 255, 255, 255),
-                                Color.TRANSPARENT,
+                                0, 0, 0, Math.max(1f, h),
+                                new int[]{Color.argb(16, 255, 255, 255), Color.TRANSPARENT, Color.TRANSPARENT},
+                                new float[]{0f, 0.28f, 1f},
                                 Shader.TileMode.CLAMP));
                     }
                 }
 
-                canvas.save();
-                canvas.clipPath(clipPath);
-                canvas.drawRect(rectF, basePaint);
-                float sheenBottom = isFocused ? rectF.bottom : (rectF.top + (h * 0.26f));
-                canvas.drawRect(rectF.left, rectF.top, rectF.right, sheenBottom, sheenPaint);
-                canvas.restore();
+                if (cachedRadius > 0f) {
+                    canvas.drawRoundRect(rectF, cachedRadius, cachedRadius, basePaint);
+                    canvas.drawRoundRect(rectF, cachedRadius, cachedRadius, sheenPaint);
+                } else {
+                    canvas.drawRect(rectF, basePaint);
+                    canvas.drawRect(rectF, sheenPaint);
+                }
 
                 if (isFocused) {
-                    float maxRadius = (float) Math.floor(Math.min(w, h) * 0.5f);
-                    float effRadius = radiusPx > 0f ? Math.min(radiusPx, maxRadius) : 0f;
-                    if (effRadius > 0f) {
-                        float innerRadius = Math.max(0f, effRadius - strokePx * 0.5f);
+                    if (cachedRadius > 0f) {
+                        float innerRadius = Math.max(0f, cachedRadius - strokePx * 0.5f);
                         canvas.drawRoundRect(borderRect, innerRadius, innerRadius, borderPaint);
                     } else {
                         canvas.drawRect(borderRect, borderPaint);
@@ -609,24 +606,14 @@ public final class UiHelper {
             View view, Context ctx, boolean hasFocus, float scaleOnFocus, int baseShadowDp, int glowColor) {
         if (view == null || ctx == null) return;
         float targetScale = hasFocus ? scaleOnFocus : 1.0f;
-        float targetZ = hasFocus ? dpF(ctx, 10) : 0f;
+        float targetZ = hasFocus ? dpF(ctx, 4) : 0f;
         view.animate()
                 .scaleX(targetScale)
                 .scaleY(targetScale)
                 .translationZ(targetZ)
-                .setDuration(130)
+                .setDuration(95)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
-        view.setElevation(hasFocus ? dp(ctx, baseShadowDp + 8) : dp(ctx, baseShadowDp));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            if (hasFocus) {
-                view.setOutlineSpotShadowColor(COLOR_FOCUS_SHADOW_SPOT);
-                view.setOutlineAmbientShadowColor(COLOR_FOCUS_SHADOW_AMBIENT);
-            } else {
-                view.setOutlineSpotShadowColor(COLOR_GLASS_SHADOW_SPOT);
-                view.setOutlineAmbientShadowColor(COLOR_GLASS_SHADOW_AMBIENT);
-            }
-        }
     }
 
     public static void applyTvFocusZoomGlow(
@@ -669,7 +656,88 @@ public final class UiHelper {
         });
     }
 
-    // ---- Glide Image Loading ----
+    // ---- Glide Image Loading & Viewport Lazy Loading ----
+
+    private static final Rect TMP_VIS_RECT = new Rect();
+
+    public interface LazyImageHolder {
+        void loadImageIfVisible();
+        void clearImageOnDetach();
+        void clearImageOnRecycle();
+    }
+
+    public static boolean isViewVisibleOnScreen(View view) {
+        if (view == null || !view.isAttachedToWindow() || !view.isShown()) {
+            return false;
+        }
+        if (view.getWidth() <= 0 || view.getHeight() <= 0) {
+            return false;
+        }
+        if (!view.getGlobalVisibleRect(TMP_VIS_RECT)) {
+            return false;
+        }
+        if (TMP_VIS_RECT.width() <= 0 || TMP_VIS_RECT.height() <= 0) {
+            return false;
+        }
+        DisplayMetrics dm = view.getResources().getDisplayMetrics();
+        if (dm != null && dm.widthPixels > 0 && dm.heightPixels > 0) {
+            return TMP_VIS_RECT.right > 0 && TMP_VIS_RECT.bottom > 0
+                    && TMP_VIS_RECT.left < dm.widthPixels && TMP_VIS_RECT.top < dm.heightPixels;
+        }
+        return true;
+    }
+
+    public static void attachLazyScrollLoader(final RecyclerView rv) {
+        if (rv == null) return;
+        rv.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            private long lastDispatchMs = 0L;
+
+            @Override
+            public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                if (newState != RecyclerView.SCROLL_STATE_SETTLING) {
+                    triggerVisibleLazyLoads(recyclerView);
+                }
+            }
+
+            @Override
+            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                if (dx == 0 && dy == 0) return;
+                if (recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) return;
+                long now = SystemClock.uptimeMillis();
+                if (now - lastDispatchMs >= 75L) {
+                    lastDispatchMs = now;
+                    triggerVisibleLazyLoads(recyclerView);
+                }
+            }
+        });
+    }
+
+    public static void triggerVisibleLazyLoads(RecyclerView rv) {
+        if (rv == null || !rv.isShown()) return;
+        if (rv.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) return;
+        int count = rv.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = rv.getChildAt(i);
+            if (child == null) continue;
+            RecyclerView.ViewHolder vh = rv.getChildViewHolder(child);
+            if (vh instanceof LazyImageHolder) {
+                ((LazyImageHolder) vh).loadImageIfVisible();
+            }
+        }
+    }
+
+    public static void clearVisibleLazyImages(RecyclerView rv) {
+        if (rv == null) return;
+        int count = rv.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = rv.getChildAt(i);
+            if (child == null) continue;
+            RecyclerView.ViewHolder vh = rv.getChildViewHolder(child);
+            if (vh instanceof LazyImageHolder) {
+                ((LazyImageHolder) vh).clearImageOnDetach();
+            }
+        }
+    }
 
     private static boolean isContextValidForGlide(Context ctx) {
         if (ctx == null) return false;
@@ -680,12 +748,30 @@ public final class UiHelper {
         return true;
     }
 
+    public static void clearImage(ImageView target) {
+        if (target == null) return;
+        Context ctx = target.getContext();
+        if (isContextValidForGlide(ctx)) {
+            try {
+                Glide.with(ctx).clear(target);
+            } catch (Exception ignored) {
+            }
+        }
+        target.setImageDrawable(new ColorDrawable(Color.parseColor("#141824")));
+    }
+
     public static void safeLoadImage(ImageView target, String url, int placeholderRes, int cornerRadiusDp) {
-        safeLoadImageWithFallback(target, url, "", placeholderRes, cornerRadiusDp);
+        safeLoadImageWithFallback(target, url, "", placeholderRes, cornerRadiusDp, 0, 0);
     }
 
     public static void safeLoadImageWithFallback(
             ImageView target, String primaryUrl, String fallbackUrl, int placeholderRes, int cornerRadiusDp) {
+        safeLoadImageWithFallback(target, primaryUrl, fallbackUrl, placeholderRes, cornerRadiusDp, 0, 0);
+    }
+
+    public static void safeLoadImageWithFallback(
+            ImageView target, String primaryUrl, String fallbackUrl, int placeholderRes,
+            int cornerRadiusDp, int targetWidthPx, int targetHeightPx) {
         if (target == null) return;
         Context ctx = target.getContext();
         if (!isContextValidForGlide(ctx)) return;
@@ -700,7 +786,25 @@ public final class UiHelper {
             if (placeholderRes != 0) target.setImageResource(placeholderRes);
             return;
         }
-        RequestOptions opts = new RequestOptions();
+        int effW = targetWidthPx;
+        int effH = targetHeightPx;
+        if (effW <= 0 || effH <= 0) {
+            ViewGroup.LayoutParams lp = target.getLayoutParams();
+            if (lp != null && lp.width > 0 && lp.height > 0) {
+                effW = lp.width;
+                effH = lp.height;
+            } else if (target.getWidth() > 0 && target.getHeight() > 0) {
+                effW = target.getWidth();
+                effH = target.getHeight();
+            }
+        }
+        RequestOptions opts = new RequestOptions()
+                .format(DecodeFormat.PREFER_RGB_565)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .dontAnimate();
+        if (effW > 0 && effH > 0) {
+            opts = opts.override(effW, effH);
+        }
         if (cornerRadiusDp > 0) {
             opts = opts.transform(new CenterCrop(), new RoundedCorners(dp(ctx, cornerRadiusDp)));
         } else {
@@ -735,6 +839,10 @@ public final class UiHelper {
         Glide.with(ctx)
                 .load(url.trim())
                 .apply(new RequestOptions()
+                        .override(960, 540)
+                        .format(DecodeFormat.PREFER_RGB_565)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .dontAnimate()
                         .centerCrop()
                         .placeholder(new ColorDrawable(Color.parseColor("#090B12")))
                         .error(R.drawable.default_poster))

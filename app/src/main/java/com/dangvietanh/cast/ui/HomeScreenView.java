@@ -97,6 +97,7 @@ public class HomeScreenView extends FrameLayout {
     private final List<RowEntry> rows = new ArrayList<>();
     private final List<Models.MovieItem> heroMovies = new ArrayList<>();
     private final List<Models.FilterOption> genres = new ArrayList<>();
+    private final RecyclerView.RecycledViewPool sharedCardPool = new RecyclerView.RecycledViewPool();
     private final VerticalAdapter verticalAdapter;
 
     private String currentMode = "home";
@@ -139,7 +140,8 @@ public class HomeScreenView extends FrameLayout {
     private final Runnable heroAutoSlideRunnable = new Runnable() {
         @Override
         public void run() {
-            if (getVisibility() == VISIBLE && heroMovies.size() > 1 && activeHeroHolder != null) {
+            if (getVisibility() == VISIBLE && heroMovies.size() > 1 && activeHeroHolder != null
+                    && verticalRv != null && verticalRv.computeVerticalScrollOffset() < UiHelper.dp(getContext(), 200)) {
                 heroIndex = (heroIndex + 1) % heroMovies.size();
                 activeHeroHolder.bindCurrentHero(false);
             }
@@ -208,16 +210,24 @@ public class HomeScreenView extends FrameLayout {
         addView(bottomScrim, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        sharedCardPool.setMaxRecycledViews(MovieCardView.TYPE_VERTICAL, 16);
+        sharedCardPool.setMaxRecycledViews(MovieCardView.TYPE_LANDSCAPE, 10);
+        sharedCardPool.setMaxRecycledViews(MovieCardView.TYPE_TOP10, 8);
+        sharedCardPool.setMaxRecycledViews(MovieCardView.TYPE_ANIME_HERO, 8);
+
         // 2. Main Vertical RecyclerView (Hero + Carousels)
         verticalRv = new RecyclerView(context);
         UiHelper.makeNonFocusable(verticalRv);
-        verticalRv.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-        verticalRv.setItemViewCacheSize(4);
+        LinearLayoutManager verticalLm = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false);
+        verticalLm.setItemPrefetchEnabled(false);
+        verticalRv.setLayoutManager(verticalLm);
+        verticalRv.setItemViewCacheSize(0);
         verticalRv.setClipToPadding(false);
         verticalRv.setClipChildren(false);
         verticalRv.setPadding(0, 0, 0, UiHelper.dp(context, 28));
         verticalAdapter = new VerticalAdapter();
         verticalRv.setAdapter(verticalAdapter);
+        UiHelper.attachLazyScrollLoader(verticalRv);
         addView(verticalRv, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -507,6 +517,19 @@ public class HomeScreenView extends FrameLayout {
     private void stopSkeletonPulse() {
         if (skeletonPulseAnim != null) {
             skeletonPulseAnim.cancel();
+        }
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (visibility == VISIBLE && verticalRv != null) {
+            verticalRv.post(new Runnable() {
+                @Override
+                public void run() {
+                    UiHelper.triggerVisibleLazyLoads(verticalRv);
+                }
+            });
         }
     }
 
@@ -838,7 +861,7 @@ public class HomeScreenView extends FrameLayout {
                 UiHelper.safeLoadBackdrop(ambientBackdropIv, url);
             }
         };
-        handler.postDelayed(pendingBackdropRunnable, 140L);
+        handler.postDelayed(pendingBackdropRunnable, 300L);
     }
 
     private void attachTopUtilFocusEffect(final View view) {
@@ -927,6 +950,36 @@ public class HomeScreenView extends FrameLayout {
         @Override
         public int getItemCount() {
             return rows.size();
+        }
+
+        @Override
+        public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            if (holder instanceof UiHelper.LazyImageHolder) {
+                final UiHelper.LazyImageHolder lazy = (UiHelper.LazyImageHolder) holder;
+                holder.itemView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        lazy.loadImageIfVisible();
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(@NonNull RecyclerView.ViewHolder holder) {
+            if (holder instanceof UiHelper.LazyImageHolder) {
+                ((UiHelper.LazyImageHolder) holder).clearImageOnDetach();
+            }
+            super.onViewDetachedFromWindow(holder);
+        }
+
+        @Override
+        public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+            if (holder instanceof UiHelper.LazyImageHolder) {
+                ((UiHelper.LazyImageHolder) holder).clearImageOnRecycle();
+            }
+            super.onViewRecycled(holder);
         }
     }
 
@@ -1485,7 +1538,7 @@ public class HomeScreenView extends FrameLayout {
     }
 
     // ---- Movie Carousel Row ----
-    private class CarouselHolder extends RecyclerView.ViewHolder {
+    private class CarouselHolder extends RecyclerView.ViewHolder implements UiHelper.LazyImageHolder {
         final TextView titleTv;
         final TextView seeAllTv;
         final RecyclerView rv;
@@ -1516,11 +1569,16 @@ public class HomeScreenView extends FrameLayout {
             rv = new RecyclerView(ctx);
             rv.setId(View.generateViewId());
             UiHelper.makeNonFocusable(rv);
-            rv.setLayoutManager(new LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false));
+            LinearLayoutManager hlm = new LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false);
+            hlm.setItemPrefetchEnabled(false);
+            rv.setLayoutManager(hlm);
+            rv.setItemViewCacheSize(0);
+            rv.setRecycledViewPool(sharedCardPool);
             rv.setClipToPadding(false);
             rv.setClipChildren(false);
             rv.setPadding(UiHelper.dp(ctx, 14), UiHelper.dp(ctx, 2), UiHelper.dp(ctx, 20), UiHelper.dp(ctx, 10));
             rv.setAdapter(adapter);
+            UiHelper.attachLazyScrollLoader(rv);
             seeAllTv.setOnKeyListener(new OnKeyListener() {
                 @Override
                 public boolean onKey(View v, int keyCode, KeyEvent event) {
@@ -1563,9 +1621,32 @@ public class HomeScreenView extends FrameLayout {
             items.clear();
             items.addAll(row.movies);
             adapter.notifyDataSetChanged();
+            rv.post(new Runnable() {
+                @Override
+                public void run() {
+                    loadImageIfVisible();
+                }
+            });
         }
 
-        class InnerAdapter extends RecyclerView.Adapter<MovieCardView.Holder> {
+        @Override
+        public void loadImageIfVisible() {
+            if (UiHelper.isViewVisibleOnScreen(itemView)) {
+                UiHelper.triggerVisibleLazyLoads(rv);
+            }
+        }
+
+        @Override
+        public void clearImageOnDetach() {
+            UiHelper.clearVisibleLazyImages(rv);
+        }
+
+        @Override
+        public void clearImageOnRecycle() {
+            UiHelper.clearVisibleLazyImages(rv);
+        }
+
+        class InnerAdapter extends MovieCardView.LazyAdapter {
             @Override
             public int getItemViewType(int position) {
                 return cardType;

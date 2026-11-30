@@ -27,6 +27,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.dangvietanh.cast.NativePlayerController;
 import com.dangvietanh.cast.Prefs;
 import com.dangvietanh.cast.R;
@@ -157,8 +161,10 @@ public class PlayerScreenController {
     private final TextView subModalCloseBtn;
     private final ScrollView subModalScroll;
     private final LinearLayout subModalBody;
+    private RecyclerView episodesModalRv;
     private final int screenW;
     private final int screenH;
+    private int currentModalScrollHeight = 0;
 
     // Playback Session State
     private boolean showing = false;
@@ -1219,11 +1225,20 @@ public class PlayerScreenController {
 
         subModalCard = new LinearLayout(context);
         subModalCard.setOrientation(LinearLayout.VERTICAL);
-        subModalCard.setClipChildren(false);
-        subModalCard.setClipToPadding(false);
+        subModalCard.setClipChildren(true);
+        subModalCard.setClipToPadding(true);
         subModalCard.setPadding(UiHelper.dp(context, 22), UiHelper.dp(context, 16),
                 UiHelper.dp(context, 22), UiHelper.dp(context, 16));
-        UiHelper.applyGlassCardStyle(subModalCard, context, 24, UiHelper.COLOR_SURFACE_GLASS, 18);
+        subModalCard.setBackground(UiHelper.createPillDrawable(
+                context, 24, Color.argb(236, 15, 18, 28), Color.argb(28, 255, 255, 255), 1f));
+        subModalCard.setElevation(UiHelper.dp(context, 20));
+        subModalCard.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 24));
+            }
+        });
+        subModalCard.setClipToOutline(true);
 
         LinearLayout smHeader = new LinearLayout(context);
         smHeader.setOrientation(LinearLayout.HORIZONTAL);
@@ -1232,7 +1247,7 @@ public class PlayerScreenController {
         smHeader.setClipToPadding(false);
         LinearLayout.LayoutParams smhLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        smhLp.bottomMargin = UiHelper.dp(context, 10);
+        smhLp.bottomMargin = UiHelper.dp(context, 8);
 
         subModalTitleTv = new TextView(context);
         subModalTitleTv.setTextColor(Color.WHITE);
@@ -1251,21 +1266,33 @@ public class PlayerScreenController {
         smHeader.addView(subModalCloseBtn);
         subModalCard.addView(smHeader, smhLp);
 
+        View modalHeaderDivider = new View(context);
+        modalHeaderDivider.setBackgroundColor(Color.argb(28, 255, 255, 255));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, UiHelper.dp(context, 1));
+        divLp.bottomMargin = UiHelper.dp(context, 8);
+        subModalCard.addView(modalHeaderDivider, divLp);
+
         subModalScroll = new ScrollView(context);
         UiHelper.makeNonFocusable(subModalScroll);
         subModalScroll.setVerticalScrollBarEnabled(false);
-        subModalScroll.setClipChildren(false);
+        subModalScroll.setClipChildren(true);
         subModalScroll.setClipToPadding(false);
-        subModalScroll.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 4),
-                UiHelper.dp(context, 4), UiHelper.dp(context, 28));
+        subModalScroll.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        subModalScroll.setClipToOutline(true);
+        subModalScroll.setPadding(UiHelper.dp(context, 6), UiHelper.dp(context, 4),
+                UiHelper.dp(context, 6), UiHelper.dp(context, 20));
         subModalBody = new LinearLayout(context);
         subModalBody.setOrientation(LinearLayout.VERTICAL);
         subModalBody.setClipChildren(false);
         subModalBody.setClipToPadding(false);
+        subModalBody.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 2),
+                UiHelper.dp(context, 2), UiHelper.dp(context, 4));
         subModalScroll.addView(subModalBody, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        currentModalScrollHeight = modalMaxH - UiHelper.dp(context, 92);
         subModalCard.addView(subModalScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, modalMaxH - UiHelper.dp(context, 84)));
+                LinearLayout.LayoutParams.MATCH_PARENT, currentModalScrollHeight));
 
         FrameLayout.LayoutParams smcLp = new FrameLayout.LayoutParams(
                 modalW, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -2164,9 +2191,11 @@ public class PlayerScreenController {
         handler.removeCallbacks(hudAutoHideRunnable);
         hudLayer.animate().cancel();
         if (visible) {
-            hudLayer.setVisibility(View.VISIBLE);
+            hudLayer.setVisibility(activeModal != MODAL_NONE ? View.INVISIBLE : View.VISIBLE);
             syncPlayerFocusLayers();
-            hudLayer.animate().alpha(1f).setDuration(180).setListener(null).start();
+            if (activeModal == MODAL_NONE) {
+                hudLayer.animate().alpha(1f).setDuration(180).setListener(null).start();
+            }
             if (activeModal == MODAL_NONE && (!wasVisible || !hasValidHudFocus())) {
                 focusCenterPlayButton();
             }
@@ -2579,24 +2608,35 @@ public class PlayerScreenController {
         handler.removeCallbacks(hudAutoHideRunnable);
         syncBufferingIndicatorVisibility();
 
+        // Temporarily hide background HUD buttons so Play/Pause & SeekBar never bleed behind modal panels
+        hudLayer.animate().cancel();
+        if (hudVisible) {
+            hudLayer.setVisibility(View.INVISIBLE);
+        }
+
         FrameLayout.LayoutParams cardLp = (FrameLayout.LayoutParams) subModalCard.getLayoutParams();
         LinearLayout.LayoutParams scrollLp = (LinearLayout.LayoutParams) subModalScroll.getLayoutParams();
         if (modalType == MODAL_SUBTITLES) {
             // Right-docked translucent panel so live video + real subtitles stay unobstructed
-            subModalHost.setBackgroundColor(Color.argb(88, 7, 9, 15));
+            subModalHost.setBackgroundColor(Color.argb(72, 7, 9, 15));
+            subModalCard.setBackground(UiHelper.createPillDrawable(
+                    context, 24, Color.argb(228, 14, 17, 26), Color.argb(28, 255, 255, 255), 1f));
             cardLp.width = Math.min(UiHelper.dp(context, 520), Math.round(screenW * 0.56f));
             cardLp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
             cardLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
             cardLp.setMargins(0, UiHelper.dp(context, 14), UiHelper.dp(context, 20), UiHelper.dp(context, 14));
-            scrollLp.height = Math.round(screenH * 0.86f) - UiHelper.dp(context, 82);
+            currentModalScrollHeight = Math.round(screenH * 0.86f) - UiHelper.dp(context, 92);
         } else {
-            subModalHost.setBackgroundColor(Color.argb(180, 9, 11, 18));
+            subModalHost.setBackgroundColor(Color.argb(200, 9, 11, 18));
+            subModalCard.setBackground(UiHelper.createPillDrawable(
+                    context, 24, Color.argb(240, 15, 18, 28), Color.argb(28, 255, 255, 255), 1f));
             cardLp.width = Math.min(UiHelper.dp(context, 700), Math.round(screenW * 0.84f));
             cardLp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
             cardLp.gravity = Gravity.CENTER;
             cardLp.setMargins(0, 0, 0, 0);
-            scrollLp.height = Math.round(screenH * 0.84f) - UiHelper.dp(context, 84);
+            currentModalScrollHeight = Math.round(screenH * 0.84f) - UiHelper.dp(context, 94);
         }
+        scrollLp.height = currentModalScrollHeight;
         subModalCard.setLayoutParams(cardLp);
         subModalScroll.setLayoutParams(scrollLp);
 
@@ -2621,11 +2661,40 @@ public class PlayerScreenController {
 
     private void focusCurrentSubModalDefault() {
         if (activeModal == MODAL_NONE || subModalHost.getVisibility() != View.VISIBLE) return;
+        if (activeModal == MODAL_EPISODES && episodesModalRv != null) {
+            Object tagObj = episodesModalRv.getTag();
+            final int targetIdx = (tagObj instanceof Integer) ? Math.max(0, (Integer) tagObj) : 0;
+            RecyclerView.LayoutManager lm = episodesModalRv.getLayoutManager();
+            if (lm instanceof LinearLayoutManager && episodesModalRv.getAdapter() != null
+                    && targetIdx < episodesModalRv.getAdapter().getItemCount()) {
+                ((LinearLayoutManager) lm).scrollToPositionWithOffset(targetIdx, UiHelper.dp(context, 48));
+            }
+            episodesModalRv.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (episodesModalRv == null) return;
+                    UiHelper.triggerVisibleLazyLoads(episodesModalRv);
+                    RecyclerView.ViewHolder vh = episodesModalRv.findViewHolderForAdapterPosition(targetIdx);
+                    View target = null;
+                    if (vh instanceof EpisodeModalHolder) {
+                        target = ((EpisodeModalHolder) vh).rowCard;
+                    } else if (episodesModalRv.getChildCount() > 0) {
+                        target = findFirstFocusableChild((ViewGroup) episodesModalRv);
+                    }
+                    if (target != null) {
+                        if (target.getId() == View.NO_ID) target.setId(View.generateViewId());
+                        subModalCloseBtn.setNextFocusDownId(target.getId());
+                        UiHelper.requestTvFocus(target);
+                    } else {
+                        UiHelper.requestTvFocus(subModalCloseBtn);
+                    }
+                }
+            });
+            return;
+        }
         View focusTarget = null;
         if (activeModal == MODAL_SERVERS && !activeServerId.isEmpty()) {
             focusTarget = subModalBody.findViewWithTag("srv_card_" + activeServerId);
-        } else if (activeModal == MODAL_EPISODES) {
-            focusTarget = subModalBody.findViewWithTag("ep_current_row");
         }
         if (focusTarget == null) {
             focusTarget = findFirstFocusableChild(subModalBody);
@@ -2634,16 +2703,6 @@ public class PlayerScreenController {
             if (focusTarget.getId() == View.NO_ID) focusTarget.setId(View.generateViewId());
             subModalCloseBtn.setNextFocusDownId(focusTarget.getId());
             UiHelper.requestTvFocus(focusTarget);
-            if (activeModal == MODAL_EPISODES) {
-                final View scrollTarget = focusTarget;
-                subModalScroll.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        int top = scrollTarget.getTop();
-                        subModalScroll.smoothScrollTo(0, Math.max(0, top - UiHelper.dp(context, 48)));
-                    }
-                });
-            }
         } else {
             UiHelper.requestTvFocus(subModalCloseBtn);
         }
@@ -2652,12 +2711,19 @@ public class PlayerScreenController {
     private void closeSubModal() {
         subModalHost.animate().cancel();
         activeModal = MODAL_NONE;
+        if (hudVisible) {
+            hudLayer.setAlpha(1f);
+            hudLayer.setVisibility(View.VISIBLE);
+        }
         syncPlayerFocusLayers();
         subModalHost.animate().alpha(0f).setDuration(150).withEndAction(new Runnable() {
             @Override
             public void run() {
                 if (activeModal == MODAL_NONE) {
                     subModalHost.setVisibility(View.GONE);
+                    if (episodesModalRv != null) {
+                        UiHelper.clearVisibleLazyImages(episodesModalRv);
+                    }
                     syncBufferingIndicatorVisibility();
                     syncPlayerFocusLayers();
                 }
@@ -2672,6 +2738,10 @@ public class PlayerScreenController {
     }
 
     private void renderSubModalContent() {
+        if (episodesModalRv != null) {
+            UiHelper.clearVisibleLazyImages(episodesModalRv);
+            episodesModalRv = null;
+        }
         subModalBody.removeAllViews();
         if (activeModal == MODAL_EPISODES) {
             subModalTitleTv.setText("Danh sách tập phim");
@@ -2710,18 +2780,7 @@ public class PlayerScreenController {
                         }
                         if (activeModal == MODAL_EPISODES) {
                             renderSubModalContent();
-                            subModalBody.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    View cur = subModalBody.findViewWithTag("ep_current_row");
-                                    if (cur == null) cur = findFirstFocusableChild(subModalBody);
-                                    if (cur == null) cur = subModalCloseBtn;
-                                    UiHelper.requestTvFocus(cur);
-                                    if (cur != subModalCloseBtn) {
-                                        subModalScroll.smoothScrollTo(0, Math.max(0, cur.getTop() - UiHelper.dp(context, 48)));
-                                    }
-                                }
-                            });
+                            focusCurrentSubModalDefault();
                         }
                     }
 
@@ -2731,18 +2790,119 @@ public class PlayerScreenController {
                 });
     }
 
+    private static final class ModalEpisodeEntry {
+        final String thumbUrl;
+        final String fallbackThumbUrl;
+        final String title;
+        final String statusText;
+        final int progressPct;
+        final boolean current;
+        final String streamCode;
+        final String epTitle;
+        final int epNum;
+        final String seasonId;
+
+        ModalEpisodeEntry(String thumbUrl, String fallbackThumbUrl, String title, String statusText,
+                          int progressPct, boolean current, String streamCode, String epTitle,
+                          int epNum, String seasonId) {
+            this.thumbUrl = thumbUrl != null ? thumbUrl : "";
+            this.fallbackThumbUrl = fallbackThumbUrl != null ? fallbackThumbUrl : "";
+            this.title = title;
+            this.statusText = statusText;
+            this.progressPct = progressPct;
+            this.current = current;
+            this.streamCode = streamCode;
+            this.epTitle = epTitle;
+            this.epNum = epNum;
+            this.seasonId = seasonId;
+        }
+    }
+
+    private final class EpisodeModalHolder extends RecyclerView.ViewHolder implements UiHelper.LazyImageHolder {
+        final FrameLayout wrapper;
+        final LinearLayout rowCard;
+        final ImageView thumbIv;
+        final TextView titleTv;
+        final TextView statusTv;
+        final FrameLayout progressTrack;
+        final View progressFill;
+        String pendingThumbUrl = "";
+        String pendingFallbackUrl = "";
+        boolean imageLoaded = false;
+        private final Runnable lazyLoadRunnable = new Runnable() {
+            @Override
+            public void run() {
+                loadImageIfVisible();
+            }
+        };
+
+        EpisodeModalHolder(FrameLayout wrapper, LinearLayout rowCard, ImageView thumbIv,
+                           TextView titleTv, TextView statusTv, FrameLayout progressTrack, View progressFill) {
+            super(wrapper);
+            this.wrapper = wrapper;
+            this.rowCard = rowCard;
+            this.thumbIv = thumbIv;
+            this.titleTv = titleTv;
+            this.statusTv = statusTv;
+            this.progressTrack = progressTrack;
+            this.progressFill = progressFill;
+        }
+
+        void scheduleLazyLoad() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            itemView.post(lazyLoadRunnable);
+        }
+
+        @Override
+        public void loadImageIfVisible() {
+            if (imageLoaded) return;
+            if (itemView.getParent() instanceof RecyclerView) {
+                if (((RecyclerView) itemView.getParent()).getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) {
+                    return;
+                }
+            }
+            if (!UiHelper.isViewVisibleOnScreen(itemView)) return;
+            imageLoaded = true;
+            UiHelper.safeLoadImageWithFallback(
+                    thumbIv, pendingThumbUrl, pendingFallbackUrl, R.drawable.default_poster, 0,
+                    UiHelper.dp(context, 122), UiHelper.dp(context, 70));
+        }
+
+        @Override
+        public void clearImageOnDetach() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            imageLoaded = false;
+            UiHelper.clearImage(thumbIv);
+        }
+
+        @Override
+        public void clearImageOnRecycle() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            imageLoaded = false;
+            pendingThumbUrl = "";
+            pendingFallbackUrl = "";
+            UiHelper.clearImage(thumbIv);
+        }
+    }
+
     private void renderEpisodesModal() {
         // Season filter row
         List<Models.ApiSeasonItem> apiSeasons = cachedRichEpisodes != null ? cachedRichEpisodes.seasons : new ArrayList<Models.ApiSeasonItem>();
         List<Models.SeasonItem> fallbackSeasons = (resolvedData != null && !resolvedData.seasons.isEmpty())
                 ? resolvedData.seasons : (launchReq != null ? launchReq.seasons : new ArrayList<Models.SeasonItem>());
+        boolean hasSeasons = !apiSeasons.isEmpty() || !fallbackSeasons.isEmpty();
 
-        if (!apiSeasons.isEmpty() || !fallbackSeasons.isEmpty()) {
+        if (hasSeasons) {
             HorizontalScrollView hsv = new HorizontalScrollView(context);
             UiHelper.makeNonFocusable(hsv);
             hsv.setHorizontalScrollBarEnabled(false);
+            hsv.setClipChildren(false);
+            hsv.setClipToPadding(false);
             LinearLayout sRow = new LinearLayout(context);
             sRow.setOrientation(LinearLayout.HORIZONTAL);
+            sRow.setClipChildren(false);
+            sRow.setClipToPadding(false);
+            sRow.setPadding(UiHelper.dp(context, 2), UiHelper.dp(context, 3), UiHelper.dp(context, 2), UiHelper.dp(context, 3));
             hsv.addView(sRow);
             if (!apiSeasons.isEmpty()) {
                 for (final Models.ApiSeasonItem as : apiSeasons) {
@@ -2796,11 +2956,15 @@ public class PlayerScreenController {
             }
             LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            hLp.bottomMargin = UiHelper.dp(context, 14);
+            hLp.bottomMargin = UiHelper.dp(context, 10);
             subModalBody.addView(hsv, hLp);
         }
 
         // Episodes from Rich API first, fallback to resolved episodes — ALWAYS sorted ascending (Tập 01 -> Tập cuối)
+        final List<ModalEpisodeEntry> entries = new ArrayList<ModalEpisodeEntry>();
+        int currentIndex = 0;
+        String fallbackThumb = resolveEpisodeFallbackThumbUrl();
+
         if (cachedRichEpisodes != null && !cachedRichEpisodes.data.isEmpty()) {
             List<Models.ApiEpisodeItem> sortedRich = new ArrayList<Models.ApiEpisodeItem>(cachedRichEpisodes.data);
             Collections.sort(sortedRich, new Comparator<Models.ApiEpisodeItem>() {
@@ -2808,75 +2972,218 @@ public class PlayerScreenController {
                 public int compare(Models.ApiEpisodeItem a, Models.ApiEpisodeItem b) {
                     int na = extractEpisodeNumber(a != null ? a.episodeName : "", Integer.MAX_VALUE);
                     int nb = extractEpisodeNumber(b != null ? b.episodeName : "", Integer.MAX_VALUE);
-                    if (na != nb) return Integer.compare(na, nb);
-                    return 0;
+                    return Integer.compare(na, nb);
                 }
             });
             for (int i = 0; i < sortedRich.size(); i++) {
-                final Models.ApiEpisodeItem ep = sortedRich.get(i);
-                final int num = extractEpisodeNumber(ep.episodeName, i + 1);
+                Models.ApiEpisodeItem ep = sortedRich.get(i);
+                int num = extractEpisodeNumber(ep.episodeName, i + 1);
                 boolean current = ep.isWatching || (launchReq != null && ep.streamKey.equals(launchReq.streamCode));
-                LinearLayout row = buildEpisodeRowCard(
+                if (current) currentIndex = i;
+                entries.add(new ModalEpisodeEntry(
                         buildEpisodeThumbUrl(ep.posterUrl, ep.streamKey),
-                        resolveEpisodeFallbackThumbUrl(),
+                        fallbackThumb,
                         ep.episodeName.isEmpty() ? ("Tập " + num) : ep.episodeName,
                         ep.watchedStatus + (ep.remainingTime.isEmpty() ? "" : " • " + ep.remainingTime),
                         ep.percentWatched,
-                        current);
-                if (current) row.setTag("ep_current_row");
-                row.setOnClickListener(new View.OnClickListener() {
+                        current,
+                        ep.streamKey,
+                        ep.episodeName,
+                        num,
+                        ep.seasonsId));
+            }
+        } else {
+            List<Models.EpisodeItem> rawEps = (resolvedData != null && !resolvedData.episodes.isEmpty())
+                    ? resolvedData.episodes : (launchReq != null ? launchReq.episodes : new ArrayList<Models.EpisodeItem>());
+            if (rawEps.isEmpty()) {
+                TextView empty = new TextView(context);
+                empty.setText("Bộ phim này chỉ có 1 tập đầy đủ.");
+                empty.setTextColor(UiHelper.COLOR_TEXT_MUTED);
+                empty.setTextSize(14f);
+                subModalBody.addView(empty);
+                return;
+            }
+            List<Models.EpisodeItem> sortedEps = new ArrayList<Models.EpisodeItem>(rawEps);
+            Collections.sort(sortedEps, new Comparator<Models.EpisodeItem>() {
+                @Override
+                public int compare(Models.EpisodeItem a, Models.EpisodeItem b) {
+                    int na = extractEpisodeNumber(a != null ? a.episodesName : "", a != null ? a.order : Integer.MAX_VALUE);
+                    int nb = extractEpisodeNumber(b != null ? b.episodesName : "", b != null ? b.order : Integer.MAX_VALUE);
+                    if (na != nb) return Integer.compare(na, nb);
+                    return Integer.compare(a != null ? a.episodesId : 0, b != null ? b.episodesId : 0);
+                }
+            });
+            for (int i = 0; i < sortedEps.size(); i++) {
+                Models.EpisodeItem ep = sortedEps.get(i);
+                int num = extractEpisodeNumber(ep.episodesName, i + 1);
+                boolean current = launchReq != null && ep.streamCode.equals(launchReq.streamCode);
+                if (current) currentIndex = i;
+                entries.add(new ModalEpisodeEntry(
+                        buildEpisodeThumbUrl("", ep.streamCode),
+                        fallbackThumb,
+                        ep.episodesName.isEmpty() ? ("Tập " + num) : ep.episodesName,
+                        current ? "Đang phát" : "Nhấn OK để phát",
+                        current ? 100 : 0,
+                        current,
+                        ep.streamCode,
+                        ep.episodesName,
+                        num,
+                        String.valueOf(ep.seasonsId)));
+            }
+        }
+
+        // Virtualized RecyclerView with viewport-aware lazy thumbnail loading (smooth even for 100+ episodes)
+        RecyclerView epRv = new RecyclerView(context);
+        UiHelper.makeNonFocusable(epRv);
+        LinearLayoutManager epLm = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false);
+        epLm.setItemPrefetchEnabled(false);
+        epRv.setLayoutManager(epLm);
+        epRv.setItemAnimator(null);
+        epRv.setItemViewCacheSize(0);
+        epRv.setVerticalScrollBarEnabled(false);
+        epRv.setClipChildren(true);
+        epRv.setClipToPadding(false);
+        epRv.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        epRv.setClipToOutline(true);
+        epRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 4),
+                UiHelper.dp(context, 4), UiHelper.dp(context, 8));
+        epRv.setTag(Integer.valueOf(currentIndex));
+
+        epRv.setAdapter(new RecyclerView.Adapter<EpisodeModalHolder>() {
+            @NonNull
+            @Override
+            public EpisodeModalHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                FrameLayout wrapper = new FrameLayout(context);
+                wrapper.setFocusable(false);
+                wrapper.setClipChildren(false);
+                wrapper.setClipToPadding(false);
+                RecyclerView.LayoutParams wLp = new RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT);
+                wLp.bottomMargin = UiHelper.dp(context, 10);
+                wrapper.setLayoutParams(wLp);
+
+                LinearLayout row = new LinearLayout(context);
+                row.setId(View.generateViewId());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 10),
+                        UiHelper.dp(context, 16), UiHelper.dp(context, 10));
+                applyPlayerFocusButton(row, context, 18, false, 1.03f);
+
+                FrameLayout thumbWrap = new FrameLayout(context);
+                thumbWrap.setBackground(UiHelper.createPillDrawable(
+                        context, 12, Color.parseColor("#141824"), Color.argb(32, 255, 255, 255), 1f));
+                thumbWrap.setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View v, Outline outline) {
+                        UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 12));
+                    }
+                });
+                thumbWrap.setClipToOutline(true);
+
+                ImageView thumb = new ImageView(context);
+                thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                thumbWrap.addView(thumb, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(UiHelper.dp(context, 122), UiHelper.dp(context, 70));
+                tLp.rightMargin = UiHelper.dp(context, 14);
+                row.addView(thumbWrap, tLp);
+
+                LinearLayout col = new LinearLayout(context);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView t1 = new TextView(context);
+                t1.setTextColor(Color.WHITE);
+                t1.setTextSize(15f);
+                t1.setTypeface(null, Typeface.BOLD);
+                col.addView(t1);
+
+                TextView t2 = new TextView(context);
+                t2.setTextSize(12.5f);
+                LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                l2.topMargin = UiHelper.dp(context, 3);
+                col.addView(t2, l2);
+
+                FrameLayout pTrack = new FrameLayout(context);
+                pTrack.setBackgroundColor(Color.argb(60, 255, 255, 255));
+                View pFill = new View(context);
+                pFill.setBackgroundColor(UiHelper.COLOR_ACCENT_RED);
+                pTrack.addView(pFill, new FrameLayout.LayoutParams(0, UiHelper.dp(context, 3)));
+                LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(UiHelper.dp(context, 160), UiHelper.dp(context, 3));
+                ptLp.topMargin = UiHelper.dp(context, 6);
+                col.addView(pTrack, ptLp);
+
+                row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                wrapper.addView(row, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                return new EpisodeModalHolder(wrapper, row, thumb, t1, t2, pTrack, pFill);
+            }
+
+            @Override
+            public void onViewAttachedToWindow(@NonNull EpisodeModalHolder holder) {
+                super.onViewAttachedToWindow(holder);
+                holder.scheduleLazyLoad();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull EpisodeModalHolder holder) {
+                holder.clearImageOnDetach();
+                super.onViewDetachedFromWindow(holder);
+            }
+
+            @Override
+            public void onViewRecycled(@NonNull EpisodeModalHolder holder) {
+                holder.clearImageOnRecycle();
+                super.onViewRecycled(holder);
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull EpisodeModalHolder h, int position) {
+                final ModalEpisodeEntry e = entries.get(position);
+                h.rowCard.setBackground(createPlayerFocusSelector(context, 18, e.current));
+                h.rowCard.setTag(e.current ? "ep_current_row" : null);
+                h.titleTv.setText((e.current ? "▶ " : "") + e.title);
+                h.statusTv.setText(e.statusText != null && !e.statusText.isEmpty() ? e.statusText : "Sẵn sàng phát");
+                h.statusTv.setTextColor(e.current ? UiHelper.COLOR_GREEN : UiHelper.COLOR_TEXT_MUTED);
+
+                if (e.progressPct > 0) {
+                    h.progressTrack.setVisibility(View.VISIBLE);
+                    ViewGroup.LayoutParams flp = h.progressFill.getLayoutParams();
+                    flp.width = UiHelper.dp(context, Math.round(160 * Math.min(100, e.progressPct) / 100f));
+                    h.progressFill.setLayoutParams(flp);
+                } else {
+                    h.progressTrack.setVisibility(View.GONE);
+                }
+
+                if (!h.imageLoaded || !e.thumbUrl.equals(h.pendingThumbUrl) || !e.fallbackThumbUrl.equals(h.pendingFallbackUrl)) {
+                    h.pendingThumbUrl = e.thumbUrl;
+                    h.pendingFallbackUrl = e.fallbackThumbUrl;
+                    h.imageLoaded = false;
+                    UiHelper.clearImage(h.thumbIv);
+                    h.scheduleLazyLoad();
+                }
+
+                h.rowCard.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         closeSubModal();
-                        switchToEpisodeCode(ep.streamKey, ep.episodeName, num, ep.seasonsId);
+                        switchToEpisodeCode(e.streamCode, e.epTitle, e.epNum, e.seasonId);
                     }
                 });
-                subModalBody.addView(row);
             }
-            return;
-        }
 
-        List<Models.EpisodeItem> rawEps = (resolvedData != null && !resolvedData.episodes.isEmpty())
-                ? resolvedData.episodes : (launchReq != null ? launchReq.episodes : new ArrayList<Models.EpisodeItem>());
-        if (rawEps.isEmpty()) {
-            TextView empty = new TextView(context);
-            empty.setText("Bộ phim này chỉ có 1 tập đầy đủ.");
-            empty.setTextColor(UiHelper.COLOR_TEXT_MUTED);
-            empty.setTextSize(14f);
-            subModalBody.addView(empty);
-            return;
-        }
-        List<Models.EpisodeItem> sortedEps = new ArrayList<Models.EpisodeItem>(rawEps);
-        Collections.sort(sortedEps, new Comparator<Models.EpisodeItem>() {
             @Override
-            public int compare(Models.EpisodeItem a, Models.EpisodeItem b) {
-                int na = extractEpisodeNumber(a != null ? a.episodesName : "", a != null ? a.order : Integer.MAX_VALUE);
-                int nb = extractEpisodeNumber(b != null ? b.episodesName : "", b != null ? b.order : Integer.MAX_VALUE);
-                if (na != nb) return Integer.compare(na, nb);
-                return Integer.compare(a != null ? a.episodesId : 0, b != null ? b.episodesId : 0);
+            public int getItemCount() {
+                return entries.size();
             }
         });
-        for (int i = 0; i < sortedEps.size(); i++) {
-            final Models.EpisodeItem ep = sortedEps.get(i);
-            final int num = extractEpisodeNumber(ep.episodesName, i + 1);
-            boolean current = launchReq != null && ep.streamCode.equals(launchReq.streamCode);
-            LinearLayout row = buildEpisodeRowCard(
-                    buildEpisodeThumbUrl("", ep.streamCode),
-                    resolveEpisodeFallbackThumbUrl(),
-                    ep.episodesName.isEmpty() ? ("Tập " + num) : ep.episodesName,
-                    current ? "Đang phát" : "Nhấn OK để phát",
-                    current ? 100 : 0,
-                    current);
-            if (current) row.setTag("ep_current_row");
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    closeSubModal();
-                    switchToEpisodeCode(ep.streamCode, ep.episodesName, num, String.valueOf(ep.seasonsId));
-                }
-            });
-            subModalBody.addView(row);
-        }
+        UiHelper.attachLazyScrollLoader(epRv);
+        int rvH = Math.max(UiHelper.dp(context, 220),
+                currentModalScrollHeight - (hasSeasons ? UiHelper.dp(context, 74) : UiHelper.dp(context, 32)));
+        episodesModalRv = epRv;
+        subModalBody.addView(epRv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, rvH));
     }
 
     private static int extractEpisodeNumber(String name, int fallback) {
@@ -2913,73 +3220,6 @@ public class PlayerScreenController {
             if (port != null && !port.isEmpty()) return port;
         }
         return "";
-    }
-
-    private LinearLayout buildEpisodeRowCard(String thumbUrl, String fallbackThumbUrl, String title, String statusText, int progressPct, boolean current) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiHelper.dp(context, 12), UiHelper.dp(context, 10),
-                UiHelper.dp(context, 16), UiHelper.dp(context, 10));
-        applyPlayerFocusButton(row, context, 18, current, 1.03f);
-
-        FrameLayout thumbWrap = new FrameLayout(context);
-        thumbWrap.setBackground(UiHelper.createPillDrawable(
-                context, 12, Color.parseColor("#141824"), Color.argb(32, 255, 255, 255), 1f));
-        thumbWrap.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, Outline outline) {
-                UiHelper.setClampedRoundRectOutline(outline, v, UiHelper.dpF(v.getContext(), 12));
-            }
-        });
-        thumbWrap.setClipToOutline(true);
-
-        ImageView thumb = new ImageView(context);
-        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        UiHelper.safeLoadImageWithFallback(thumb, thumbUrl, fallbackThumbUrl, R.drawable.default_poster, 0);
-        thumbWrap.addView(thumb, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(UiHelper.dp(context, 122), UiHelper.dp(context, 70));
-        tLp.rightMargin = UiHelper.dp(context, 14);
-        row.addView(thumbWrap, tLp);
-
-        LinearLayout col = new LinearLayout(context);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView t1 = new TextView(context);
-        t1.setText((current ? "▶ " : "") + title);
-        t1.setTextColor(Color.WHITE);
-        t1.setTextSize(15f);
-        t1.setTypeface(null, Typeface.BOLD);
-        col.addView(t1);
-
-        TextView t2 = new TextView(context);
-        t2.setText(statusText != null && !statusText.isEmpty() ? statusText : "Sẵn sàng phát");
-        t2.setTextColor(current ? UiHelper.COLOR_GREEN : UiHelper.COLOR_TEXT_MUTED);
-        t2.setTextSize(12.5f);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        l2.topMargin = UiHelper.dp(context, 3);
-        col.addView(t2, l2);
-
-        if (progressPct > 0) {
-            FrameLayout pTrack = new FrameLayout(context);
-            pTrack.setBackgroundColor(Color.argb(60, 255, 255, 255));
-            View pFill = new View(context);
-            pFill.setBackgroundColor(UiHelper.COLOR_ACCENT_RED);
-            pTrack.addView(pFill, new FrameLayout.LayoutParams(
-                    UiHelper.dp(context, Math.round(160 * Math.min(100, progressPct) / 100f)), UiHelper.dp(context, 3)));
-            LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(UiHelper.dp(context, 160), UiHelper.dp(context, 3));
-            ptLp.topMargin = UiHelper.dp(context, 6);
-            col.addView(pTrack, ptLp);
-        }
-
-        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rLp.bottomMargin = UiHelper.dp(context, 10);
-        row.setLayoutParams(rLp);
-        return row;
     }
 
     private void switchToEpisodeCode(String code, String epTitle, int epNum, String seasonId) {

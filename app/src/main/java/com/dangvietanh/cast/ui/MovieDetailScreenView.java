@@ -11,12 +11,16 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -108,8 +112,28 @@ public class MovieDetailScreenView extends FrameLayout {
 
     private final List<Models.MovieItem> relatedMovies = new ArrayList<>();
     private final RelatedAdapter relatedAdapter = new RelatedAdapter();
+    private final List<CastAvatarTarget> castTargets = new ArrayList<>();
+    private final Handler lazyHandler = new Handler(Looper.getMainLooper());
+    private long lastScrollCheckMs = 0L;
+    private final Runnable lazyScrollCheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            triggerAllVisibleLazyLoads();
+        }
+    };
     private int selectedSeasonId = 0;
     private int requestSeq = 0;
+
+    private static final class CastAvatarTarget {
+        final ImageView iv;
+        final String url;
+        boolean loaded = false;
+
+        CastAvatarTarget(ImageView iv, String url) {
+            this.iv = iv;
+            this.url = url != null ? url.trim() : "";
+        }
+    }
 
     public MovieDetailScreenView(Context context, ApiClient apiClient, final Listener listener) {
         super(context);
@@ -382,11 +406,13 @@ public class MovieDetailScreenView extends FrameLayout {
         seasonSection.addView(epHdrRow, ehrLp);
 
         episodeLayoutManager = new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false);
+        episodeLayoutManager.setItemPrefetchEnabled(false);
         episodeRv = new RecyclerView(context);
         episodeRv.setId(View.generateViewId());
         UiHelper.makeNonFocusable(episodeRv);
         episodeRv.setLayoutManager(episodeLayoutManager);
         episodeRv.setItemAnimator(null);
+        episodeRv.setItemViewCacheSize(0);
         episodeRv.setVerticalScrollBarEnabled(false);
         episodeRv.setHorizontalScrollBarEnabled(false);
         episodeRv.setNestedScrollingEnabled(false);
@@ -396,6 +422,7 @@ public class MovieDetailScreenView extends FrameLayout {
         episodeRv.setPadding(UiHelper.dp(context, 4), UiHelper.dp(context, 6),
                 UiHelper.dp(context, 16), UiHelper.dp(context, 6));
         episodeRv.setAdapter(episodeAdapter);
+        UiHelper.attachLazyScrollLoader(episodeRv);
 
         seasonSection.addView(episodeRv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, UiHelper.dp(context, 114)));
@@ -449,12 +476,32 @@ public class MovieDetailScreenView extends FrameLayout {
         relatedSection.addView(makeSectionHeader(context, "Có thể bạn cũng thích"));
         relatedRv = new RecyclerView(context);
         UiHelper.makeNonFocusable(relatedRv);
-        relatedRv.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false));
+        LinearLayoutManager relatedLm = new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false);
+        relatedLm.setItemPrefetchEnabled(false);
+        relatedRv.setLayoutManager(relatedLm);
+        relatedRv.setItemViewCacheSize(0);
         relatedRv.setClipChildren(false);
         relatedRv.setClipToPadding(false);
         relatedRv.setAdapter(relatedAdapter);
+        UiHelper.attachLazyScrollLoader(relatedRv);
         relatedSection.addView(relatedRv);
         contentCol.addView(relatedSection);
+
+        ViewTreeObserver.OnScrollChangedListener lazyScrollListener = new ViewTreeObserver.OnScrollChangedListener() {
+            @Override
+            public void onScrollChanged() {
+                long now = SystemClock.uptimeMillis();
+                if (now - lastScrollCheckMs >= 80L) {
+                    lastScrollCheckMs = now;
+                    triggerAllVisibleLazyLoads();
+                } else {
+                    lazyHandler.removeCallbacks(lazyScrollCheckRunnable);
+                    lazyHandler.postDelayed(lazyScrollCheckRunnable, 90L);
+                }
+            }
+        };
+        scrollView.getViewTreeObserver().addOnScrollChangedListener(lazyScrollListener);
+        castScroll.getViewTreeObserver().addOnScrollChangedListener(lazyScrollListener);
 
         // 9. Full-screen Animated Skeleton Loading Overlay (opaque #090B12, covers previous movie cleanly)
         loadingBox = new FrameLayout(context);
@@ -495,6 +542,12 @@ public class MovieDetailScreenView extends FrameLayout {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         bindActionListeners();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        lazyHandler.removeCallbacksAndMessages(null);
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -907,8 +960,9 @@ public class MovieDetailScreenView extends FrameLayout {
             sourcesSection.setVisibility(GONE);
         }
 
-        // Cast & Directors
+        // Cast & Directors (lazy-load avatars only when visible in viewport)
         castRow.removeAllViews();
+        castTargets.clear();
         List<Models.StarItem> people = new ArrayList<>();
         people.addAll(m.directors);
         people.addAll(m.stars);
@@ -923,7 +977,8 @@ public class MovieDetailScreenView extends FrameLayout {
                 UiHelper.applyFocusableGlassButton(personCard, ctx, 14, false);
 
                 ImageView iv = new ImageView(ctx);
-                UiHelper.safeLoadAvatar(iv, st.imageUrl);
+                iv.setImageResource(R.drawable.ic_person);
+                castTargets.add(new CastAvatarTarget(iv, st.imageUrl));
                 LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(UiHelper.dp(ctx, 54), UiHelper.dp(ctx, 54));
                 ivLp.bottomMargin = UiHelper.dp(ctx, 6);
                 personCard.addView(iv, ivLp);
@@ -961,6 +1016,20 @@ public class MovieDetailScreenView extends FrameLayout {
 
         UiHelper.setFocusBlocked(scrollView, false);
         UiHelper.postTvFocus(btnPlay);
+        scrollView.post(lazyScrollCheckRunnable);
+    }
+
+    private void triggerAllVisibleLazyLoads() {
+        if (getVisibility() != VISIBLE) return;
+        UiHelper.triggerVisibleLazyLoads(episodeRv);
+        UiHelper.triggerVisibleLazyLoads(relatedRv);
+        for (int i = 0; i < castTargets.size(); i++) {
+            CastAvatarTarget t = castTargets.get(i);
+            if (!t.loaded && UiHelper.isViewVisibleOnScreen(t.iv)) {
+                t.loaded = true;
+                UiHelper.safeLoadAvatar(t.iv, t.url);
+            }
+        }
     }
 
     private void addStatDivider(Context ctx) {
@@ -1144,7 +1213,7 @@ public class MovieDetailScreenView extends FrameLayout {
         return val;
     }
 
-    private static final class EpisodeHolder extends RecyclerView.ViewHolder {
+    private static final class EpisodeHolder extends RecyclerView.ViewHolder implements UiHelper.LazyImageHolder {
         final FrameLayout card;
         final ImageView thumbIv;
         final ImageView playIconIv;
@@ -1155,6 +1224,17 @@ public class MovieDetailScreenView extends FrameLayout {
         final FrameLayout progressTrack;
         final View progressFill;
         final View focusFrame;
+        final int targetImgW;
+        final int targetImgH;
+        String pendingThumbUrl = "";
+        String pendingFallbackUrl = "";
+        boolean imageLoaded = false;
+        private final Runnable lazyLoadRunnable = new Runnable() {
+            @Override
+            public void run() {
+                loadImageIfVisible();
+            }
+        };
 
         EpisodeHolder(
                 FrameLayout root,
@@ -1167,7 +1247,9 @@ public class MovieDetailScreenView extends FrameLayout {
                 LinearLayout eqRow,
                 FrameLayout progressTrack,
                 View progressFill,
-                View focusFrame) {
+                View focusFrame,
+                int targetImgW,
+                int targetImgH) {
             super(root);
             this.card = card;
             this.thumbIv = thumbIv;
@@ -1179,6 +1261,44 @@ public class MovieDetailScreenView extends FrameLayout {
             this.progressTrack = progressTrack;
             this.progressFill = progressFill;
             this.focusFrame = focusFrame;
+            this.targetImgW = targetImgW;
+            this.targetImgH = targetImgH;
+        }
+
+        void scheduleLazyLoad() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            itemView.post(lazyLoadRunnable);
+        }
+
+        @Override
+        public void loadImageIfVisible() {
+            if (imageLoaded) return;
+            if (itemView.getParent() instanceof RecyclerView) {
+                if (((RecyclerView) itemView.getParent()).getScrollState() == RecyclerView.SCROLL_STATE_SETTLING) {
+                    return;
+                }
+            }
+            if (!UiHelper.isViewVisibleOnScreen(itemView)) return;
+            imageLoaded = true;
+            UiHelper.safeLoadImageWithFallback(
+                    thumbIv, pendingThumbUrl, pendingFallbackUrl,
+                    R.drawable.default_poster, 0, targetImgW, targetImgH);
+        }
+
+        @Override
+        public void clearImageOnDetach() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            imageLoaded = false;
+            UiHelper.clearImage(thumbIv);
+        }
+
+        @Override
+        public void clearImageOnRecycle() {
+            itemView.removeCallbacks(lazyLoadRunnable);
+            imageLoaded = false;
+            pendingThumbUrl = "";
+            pendingFallbackUrl = "";
+            UiHelper.clearImage(thumbIv);
         }
     }
 
@@ -1312,7 +1432,26 @@ public class MovieDetailScreenView extends FrameLayout {
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
             return new EpisodeHolder(wrapper, card, thumbIv, playIconIv, playBadgeWrap,
-                    epTv, watchingBadgeTv, eqRow, progressTrack, progressFill, focusFrame);
+                    epTv, watchingBadgeTv, eqRow, progressTrack, progressFill, focusFrame,
+                    UiHelper.dp(ctx, 176), UiHelper.dp(ctx, 102));
+        }
+
+        @Override
+        public void onViewAttachedToWindow(@NonNull EpisodeHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            holder.scheduleLazyLoad();
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(@NonNull EpisodeHolder holder) {
+            holder.clearImageOnDetach();
+            super.onViewDetachedFromWindow(holder);
+        }
+
+        @Override
+        public void onViewRecycled(@NonNull EpisodeHolder holder) {
+            holder.clearImageOnRecycle();
+            super.onViewRecycled(holder);
         }
 
         @Override
@@ -1323,7 +1462,15 @@ public class MovieDetailScreenView extends FrameLayout {
             final int epNum = pos + 1;
             final boolean isActiveEp = (pos == activeEpisodeIndex);
 
-            loadEpisodeThumbWithFallback(ctx, h.thumbIv, ep.streamCode, currentEpFallbackUrl);
+            String codeThumb = buildEpisodeThumbUrl(ep.streamCode);
+            String fbUrl = currentEpFallbackUrl != null ? currentEpFallbackUrl : "";
+            if (!h.imageLoaded || !codeThumb.equals(h.pendingThumbUrl) || !fbUrl.equals(h.pendingFallbackUrl)) {
+                h.pendingThumbUrl = codeThumb;
+                h.pendingFallbackUrl = fbUrl;
+                h.imageLoaded = false;
+                UiHelper.clearImage(h.thumbIv);
+                h.scheduleLazyLoad();
+            }
 
             String name = (ep.episodesName != null && !ep.episodesName.isEmpty())
                     ? ep.episodesName : ("Tập " + epNum);
@@ -1413,17 +1560,15 @@ public class MovieDetailScreenView extends FrameLayout {
         UiHelper.safeLoadImageWithFallback(target, portraitUrl, landscapeFallbackUrl, R.drawable.default_poster, 0);
     }
 
-    private void loadEpisodeThumbWithFallback(Context ctx, ImageView target, String streamCode, String fallbackUrl) {
-        if (target == null || ctx == null) return;
-        String codeThumb = "";
+    private String buildEpisodeThumbUrl(String streamCode) {
         if (streamCode != null && !streamCode.trim().isEmpty()) {
             try {
-                codeThumb = "https://image.s1dangvietanh.io.vn/image.php?code="
+                return "https://image.s1dangvietanh.io.vn/image.php?code="
                         + URLEncoder.encode(streamCode.trim(), "UTF-8").replace("+", "%20");
             } catch (Exception ignored) {
             }
         }
-        UiHelper.safeLoadImageWithFallback(target, codeThumb, fallbackUrl, R.drawable.default_poster, 0);
+        return "";
     }
 
     private void bindActionListeners() {
@@ -1640,7 +1785,7 @@ public class MovieDetailScreenView extends FrameLayout {
         return lp;
     }
 
-    private class RelatedAdapter extends RecyclerView.Adapter<MovieCardView.Holder> {
+    private class RelatedAdapter extends MovieCardView.LazyAdapter {
         @NonNull
         @Override
         public MovieCardView.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
