@@ -78,7 +78,7 @@ public final class UpdateHistoryStore {
                 return entry.date;
             }
         }
-        return "30/11/2026";
+        return "05/12/2026";
     }
 
     private static List<HistoryEntry> parseServerJson(String rawJson) {
@@ -124,6 +124,13 @@ public final class UpdateHistoryStore {
 
     private static List<HistoryEntry> getBuiltInEntries() {
         List<HistoryEntry> list = new ArrayList<>();
+
+        List<String> v30 = new ArrayList<>();
+        v30.add("Nâng cấp cơ chế tính tốc độ đọc Thuyết minh thông minh theo 5 mức nhịp (1.0x đến 1.85x) bám sát thời lượng hiển thị phụ đề thực tế, giữ nguyên chất giọng tự nhiên không méo tiếng");
+        v30.add("Tự động làm sạch ký tự thừa trong lời thoại trước khi đọc và cân chỉnh lại tốc độ ngay khi phát giúp câu thoại dài hay đối thoại nhanh luôn khớp nhịp phim");
+        v30.add("Hiển thị rõ tiến độ số tập hiện có (xx/xx Tập) cùng trạng thái Sắp công chiếu và Dừng công chiếu với màu nhãn phân biệt trên Trang chủ, Khám phá, Tìm kiếm, Danh sách, Thông tin phim và Trình phát");
+        v30.add("Bổ sung hộp thoại thông báo trực quan khi chọn xem phim Sắp công chiếu hoặc Đã dừng công chiếu giúp trải nghiệm chọn phim mạch lạc hơn");
+        list.add(new HistoryEntry(30L, "4.7.5", "05/12/2026", "Tối Ưu Tốc Độ Đọc Thuyết Minh & Hiển Thị Tiến Độ Tập Phim", v30));
 
         List<String> v29 = new ArrayList<>();
         v29.add("Khắc phục triệt để tình trạng viền sáng khi chọn bị cắt lẹm ở mép nút trên thanh điều hướng, trang Danh sách, Khám phá và các bảng tùy chọn trình phát");

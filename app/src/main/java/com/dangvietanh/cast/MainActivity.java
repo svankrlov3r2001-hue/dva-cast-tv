@@ -43,6 +43,7 @@ import com.dangvietanh.cast.ui.LoginScreenView;
 import com.dangvietanh.cast.ui.MovieDetailScreenView;
 import com.dangvietanh.cast.ui.SearchScreenView;
 import com.dangvietanh.cast.ui.TvNavigationRail;
+import com.dangvietanh.cast.ui.UnavailableMovieAlertModal;
 
 import java.io.File;
 
@@ -69,6 +70,7 @@ public class MainActivity extends Activity {
     private PlayerScreenController playerScreen;
 
     // Overlays
+    private UnavailableMovieAlertModal unavailableAlertModal;
     private AccountProfileModal accountModal;
     private OverlayMenuController overlayMenu;
     private UpdateManager updateManager;
@@ -146,6 +148,11 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         buildAppScreens();
+
+        // 1b. Unavailable Movie Alert Modal ("Sắp công chiếu" / "Đã dừng công chiếu")
+        unavailableAlertModal = new UnavailableMovieAlertModal(this, appContainer);
+        rootLayout.addView(unavailableAlertModal.getView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // 2. Account Profile Modal
         accountModal = new AccountProfileModal(this, appContainer, new AccountProfileModal.Actions() {
@@ -248,6 +255,7 @@ public class MainActivity extends Activity {
                 });
             }
         };
+        unavailableAlertModal.setOnVisibilityChangedListener(onOverlayVisibilityChanged);
         accountModal.setOnVisibilityChangedListener(onOverlayVisibilityChanged);
         overlayMenu.setOnVisibilityChangedListener(onOverlayVisibilityChanged);
         updateManager.setOnVisibilityChangedListener(onOverlayVisibilityChanged);
@@ -390,6 +398,13 @@ public class MainActivity extends Activity {
             public void onLaunchPlayer(Models.PlayerLaunchRequest request) {
                 playerScreen.open(request);
                 syncFocusLayers();
+            }
+
+            @Override
+            public void onShowUnavailableAlert(String movieTitle, String status) {
+                if (unavailableAlertModal != null) {
+                    unavailableAlertModal.showIfUnavailable(movieTitle, status);
+                }
             }
 
             @Override
@@ -632,6 +647,11 @@ public class MainActivity extends Activity {
 
     private void launchPlayerFromMovieItem(Models.MovieItem item) {
         if (item == null) return;
+        Models.NormalizedEpisodeBadge normEp = item.getNormalizedEpisodeBadge();
+        if (normEp.isUnavailable() && unavailableAlertModal != null
+                && unavailableAlertModal.showIfUnavailable(item.getDisplayTitle(), normEp.status)) {
+            return;
+        }
         Models.PlayerLaunchRequest req = new Models.PlayerLaunchRequest();
         req.videosId = item.videosId;
         req.streamCode = !item.streamCode.isEmpty() ? item.streamCode : String.valueOf(item.videosId);
@@ -971,12 +991,17 @@ public class MainActivity extends Activity {
         boolean updateActive = updateManager != null && updateManager.isShowing();
         boolean menuActive = overlayMenu != null && overlayMenu.isShowing();
         boolean accountActive = accountModal != null && accountModal.isShowing();
+        boolean alertActive = unavailableAlertModal != null && unavailableAlertModal.isShowing();
         boolean playerActive = playerScreen != null && playerScreen.isShowing();
         boolean detailActive = detailScreen != null && detailScreen.getVisibility() == View.VISIBLE;
 
-        boolean anyTopOverlay = splashActive || updateActive || menuActive || accountActive;
+        boolean anyTopOverlay = splashActive || updateActive || menuActive || accountActive || alertActive;
 
         UiHelper.setFocusBlocked(appContainer, anyTopOverlay);
+        if (unavailableAlertModal != null && unavailableAlertModal.getView() instanceof ViewGroup) {
+            UiHelper.setFocusBlocked((ViewGroup) unavailableAlertModal.getView(),
+                    splashActive || updateActive || menuActive || accountActive || !alertActive);
+        }
         if (accountModal != null && accountModal.getView() instanceof ViewGroup) {
             UiHelper.setFocusBlocked((ViewGroup) accountModal.getView(),
                     splashActive || updateActive || menuActive || !accountActive);
@@ -1024,6 +1049,9 @@ public class MainActivity extends Activity {
         if (accountModal != null && accountModal.isShowing()) {
             return accountModal.hasValidFocus();
         }
+        if (unavailableAlertModal != null && unavailableAlertModal.isShowing()) {
+            return unavailableAlertModal.hasValidFocus();
+        }
         if (playerScreen != null && playerScreen.isShowing()) {
             return UiHelper.isValidInteractiveFocus(cur, playerScreen.getView());
         }
@@ -1068,6 +1096,9 @@ public class MainActivity extends Activity {
         }
         if (accountModal != null && accountModal.isShowing()) {
             return accountModal.ensureValidFocus();
+        }
+        if (unavailableAlertModal != null && unavailableAlertModal.isShowing()) {
+            return unavailableAlertModal.ensureValidFocus();
         }
         if (playerScreen != null && playerScreen.isShowing()) {
             return playerScreen.ensureValidFocus();
@@ -1146,6 +1177,20 @@ public class MainActivity extends Activity {
                 }
                 if (isDpadNavOrSelectKey(keyCode) && !accountModal.hasValidFocus()) {
                     accountModal.ensureValidFocus();
+                    return true;
+                }
+            }
+            return super.dispatchKeyEvent(event);
+        }
+
+        if (unavailableAlertModal != null && unavailableAlertModal.isShowing()) {
+            if (action == KeyEvent.ACTION_DOWN) {
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                    unavailableAlertModal.hide();
+                    return true;
+                }
+                if (isDpadNavOrSelectKey(keyCode) && !unavailableAlertModal.hasValidFocus()) {
+                    unavailableAlertModal.ensureValidFocus();
                     return true;
                 }
             }
@@ -1260,6 +1305,9 @@ public class MainActivity extends Activity {
         }
         if (playerScreen != null && playerScreen.isShowing()) {
             playerScreen.close();
+        }
+        if (unavailableAlertModal != null && unavailableAlertModal.isShowing()) {
+            unavailableAlertModal.hide();
         }
         if (accountModal != null && accountModal.isShowing()) {
             accountModal.hide();

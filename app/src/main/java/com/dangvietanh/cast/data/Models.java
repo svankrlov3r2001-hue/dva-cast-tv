@@ -5,8 +5,48 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class Models {
+
+    private static final Pattern ZERO_TOTAL_EP_PATTERN = Pattern.compile("/\\s*0+\\s*t[ậa]p", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    public static final class NormalizedEpisodeBadge {
+        public final String status;
+        public final String label;
+
+        public NormalizedEpisodeBadge(String status, String label) {
+            this.status = status != null ? status : "";
+            this.label = label != null ? label : "";
+        }
+
+        public boolean hasLabel() {
+            return !label.isEmpty();
+        }
+
+        public boolean isUnavailable() {
+            return "upcoming".equals(status) || "stopped".equals(status);
+        }
+    }
+
+    /**
+     * Mirrors DVA Play iOS `normalizeServerEpisodeBadge`:
+     * normalizes zero-DB TV series badges (e.g. `xx/00 Tập`) to `upcoming` ("Sắp công chiếu").
+     */
+    public static NormalizedEpisodeBadge normalizeServerEpisodeBadge(
+            int isTvSeries,
+            int totalEpisodesCount,
+            String serverEpisodeStatus,
+            String serverEpisodeLabel) {
+        String rawLabel = serverEpisodeLabel != null ? serverEpisodeLabel.trim() : "";
+        String rawStatus = serverEpisodeStatus != null ? serverEpisodeStatus.trim() : "";
+        boolean isZeroDbTv = (isTvSeries == 1 && totalEpisodesCount == 0 && !rawLabel.isEmpty())
+                || (!rawLabel.isEmpty() && ZERO_TOTAL_EP_PATTERN.matcher(rawLabel).find());
+        if (isZeroDbTv) {
+            return new NormalizedEpisodeBadge("upcoming", "Sắp công chiếu");
+        }
+        return new NormalizedEpisodeBadge(rawStatus, rawLabel);
+    }
 
     private Models() {
     }
@@ -145,6 +185,10 @@ public final class Models {
         public int isTvSeries;
         public String episodeBadge = "";
         public String seasonLabel = "";
+        public int serverEpisodesCount;
+        public int totalEpisodesCount;
+        public String serverEpisodeStatus = "";
+        public String serverEpisodeLabel = "";
         public final List<String> genres = new ArrayList<>();
         public final List<String> countries = new ArrayList<>();
         public String posterUrl = "";
@@ -177,6 +221,10 @@ public final class Models {
             return pickLandscapeUrl(posterUrl, thumbnailUrl);
         }
 
+        public NormalizedEpisodeBadge getNormalizedEpisodeBadge() {
+            return normalizeServerEpisodeBadge(isTvSeries, totalEpisodesCount, serverEpisodeStatus, serverEpisodeLabel);
+        }
+
         public static MovieItem fromJson(JSONObject obj) {
             MovieItem m = new MovieItem();
             if (obj == null) return m;
@@ -194,6 +242,10 @@ public final class Models {
             m.isTvSeries = obj.optInt("is_tvseries", 0);
             m.episodeBadge = obj.optString("episode_badge", "");
             m.seasonLabel = obj.optString("season_label", "");
+            m.serverEpisodesCount = obj.optInt("server_episodes_count", 0);
+            m.totalEpisodesCount = obj.optInt("total_episodes_count", 0);
+            m.serverEpisodeStatus = obj.optString("server_episode_status", "");
+            m.serverEpisodeLabel = obj.optString("server_episode_label", "");
             String rawPoster = optNonEmpty(obj, "backdrop_url", "poster_image", "poster_url", "poster");
             String rawThumb = optNonEmpty(obj, "portrait_url", "video_thumb", "thumbnail_url", "thumb_url", "thumb");
             m.posterUrl = pickLandscapeUrl(rawPoster, rawThumb);
@@ -437,6 +489,10 @@ public final class Models {
         public String videoQuality = "HD";
         public String imdbRating = "";
         public int isTvSeries;
+        public int serverEpisodesCount;
+        public int totalEpisodesCount;
+        public String serverEpisodeStatus = "";
+        public String serverEpisodeLabel = "";
         public int totalRating;
         public int totalView;
         public String posterUrl = "";
@@ -460,6 +516,11 @@ public final class Models {
             return pickLandscapeUrl(posterUrl, thumbnailUrl);
         }
 
+        public NormalizedEpisodeBadge getNormalizedEpisodeBadge() {
+            int effTotal = totalEpisodesCount > 0 ? totalEpisodesCount : episodes.size();
+            return normalizeServerEpisodeBadge(isTvSeries, effTotal, serverEpisodeStatus, serverEpisodeLabel);
+        }
+
         public static MovieDetail fromJson(JSONObject obj) {
             MovieDetail md = new MovieDetail();
             if (obj == null) return md;
@@ -475,6 +536,10 @@ public final class Models {
             md.videoQuality = obj.optString("video_quality", "HD");
             md.imdbRating = obj.optString("imdb_rating", "");
             md.isTvSeries = obj.optInt("is_tvseries", 0);
+            md.serverEpisodesCount = obj.optInt("server_episodes_count", 0);
+            md.totalEpisodesCount = obj.optInt("total_episodes_count", 0);
+            md.serverEpisodeStatus = obj.optString("server_episode_status", "");
+            md.serverEpisodeLabel = obj.optString("server_episode_label", "");
             md.totalRating = obj.optInt("total_rating", 0);
             md.totalView = obj.optInt("total_view", 0);
             String rawPoster = optNonEmpty(obj, "backdrop_url", "poster_image", "poster_url", "poster");
@@ -570,6 +635,10 @@ public final class Models {
         public String videoQuality = "Full HD";
         public String imdbRating = "";
         public int isTvSeries;
+        public int serverEpisodesCount;
+        public int totalEpisodesCount;
+        public String serverEpisodeStatus = "";
+        public String serverEpisodeLabel = "";
         public String posterUrl = "";
         public String thumbnailUrl = "";
         public boolean inWishlist;
@@ -580,6 +649,10 @@ public final class Models {
 
         public String getLandscapeUrl() {
             return pickLandscapeUrl(posterUrl, thumbnailUrl);
+        }
+
+        public NormalizedEpisodeBadge getNormalizedEpisodeBadge() {
+            return normalizeServerEpisodeBadge(isTvSeries, totalEpisodesCount, serverEpisodeStatus, serverEpisodeLabel);
         }
 
         public static StreamMovieContext fromJson(JSONObject obj) {
@@ -594,6 +667,10 @@ public final class Models {
             c.videoQuality = obj.optString("video_quality", "Full HD");
             c.imdbRating = obj.optString("imdb_rating", "");
             c.isTvSeries = obj.optInt("is_tvseries", 0);
+            c.serverEpisodesCount = obj.optInt("server_episodes_count", 0);
+            c.totalEpisodesCount = obj.optInt("total_episodes_count", 0);
+            c.serverEpisodeStatus = obj.optString("server_episode_status", "");
+            c.serverEpisodeLabel = obj.optString("server_episode_label", "");
             String rawPoster = optNonEmpty(obj, "backdrop_url", "poster_image", "poster_url", "poster");
             String rawThumb = optNonEmpty(obj, "portrait_url", "video_thumb", "thumbnail_url", "thumb_url", "thumb");
             c.posterUrl = pickLandscapeUrl(rawPoster, rawThumb);

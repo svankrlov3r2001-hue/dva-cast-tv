@@ -91,6 +91,7 @@ public final class MovieCardView {
         public final View focusBorderOverlay;
         public final TextView badgeLeftTv;
         public final TextView badgeRightTv;
+        public final TextView epStatusBadgeTv;
         public final FrameLayout progressTrack;
         public final View progressFill;
         public final TextView overlayTitleTv;
@@ -118,6 +119,7 @@ public final class MovieCardView {
                        View focusBorderOverlay,
                        TextView badgeLeftTv,
                        TextView badgeRightTv,
+                       TextView epStatusBadgeTv,
                        FrameLayout progressTrack,
                        View progressFill,
                        TextView overlayTitleTv,
@@ -134,6 +136,7 @@ public final class MovieCardView {
             this.focusBorderOverlay = focusBorderOverlay;
             this.badgeLeftTv = badgeLeftTv;
             this.badgeRightTv = badgeRightTv;
+            this.epStatusBadgeTv = epStatusBadgeTv;
             this.progressTrack = progressTrack;
             this.progressFill = progressFill;
             this.overlayTitleTv = overlayTitleTv;
@@ -301,6 +304,20 @@ public final class MovieCardView {
         brLp.setMargins(0, UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 6), 0);
         posterContainer.addView(badgeRightTv, brLp);
 
+        // Top-right Server Episode / Availability Status badge (xx/xx Tập, Sắp công chiếu, Dừng công chiếu)
+        TextView epStatusBadgeTv = new TextView(ctx);
+        epStatusBadgeTv.setTextColor(Color.WHITE);
+        epStatusBadgeTv.setTextSize(9f);
+        epStatusBadgeTv.setTypeface(null, Typeface.BOLD);
+        epStatusBadgeTv.setMaxLines(1);
+        epStatusBadgeTv.setEllipsize(TextUtils.TruncateAt.END);
+        epStatusBadgeTv.setPadding(UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 2), UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 2));
+        epStatusBadgeTv.setVisibility(View.GONE);
+        FrameLayout.LayoutParams epLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        epLp.setMargins(UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 6), 0);
+        posterContainer.addView(epStatusBadgeTv, epLp);
+
         TextView overlayTitleTv = null;
         FrameLayout playBadge = null;
         if (isLandscape) {
@@ -378,7 +395,7 @@ public final class MovieCardView {
         }
 
         final Holder holder = new Holder(cardType, posterW, posterH, outer, posterContainer, posterIv, focusBorderOverlay,
-                badgeLeftTv, badgeRightTv, progressTrack, progressFill, overlayTitleTv, playBadge,
+                badgeLeftTv, badgeRightTv, epStatusBadgeTv, progressTrack, progressFill, overlayTitleTv, playBadge,
                 titleTv, subTv, rankTv);
 
         outer.setOnClickListener(new View.OnClickListener() {
@@ -427,12 +444,34 @@ public final class MovieCardView {
             h.scheduleLazyLoad();
         }
 
-        String leftBadge = item.episodeBadge != null && !item.episodeBadge.isEmpty()
-                ? item.episodeBadge
-                : (item.videoQuality != null && !item.videoQuality.isEmpty() ? item.videoQuality : "");
-        if (!isLandscape && !leftBadge.isEmpty()) {
-            h.badgeLeftTv.setVisibility(View.VISIBLE);
-            h.badgeLeftTv.setText(leftBadge);
+        Models.NormalizedEpisodeBadge normEp = item.getNormalizedEpisodeBadge();
+        boolean hasEpStatus = normEp.hasLabel();
+        if (hasEpStatus) {
+            h.epStatusBadgeTv.setVisibility(View.VISIBLE);
+            h.epStatusBadgeTv.setText(normEp.label);
+            UiHelper.applyServerEpisodeBadgeStyle(h.epStatusBadgeTv, ctx, normEp.status, 99);
+        } else {
+            h.epStatusBadgeTv.setVisibility(View.GONE);
+        }
+
+        if (!isLandscape) {
+            String leftBadge;
+            if (normEp.isUnavailable()) {
+                // Avoid crowding top row when "Sắp công chiếu" / "Dừng công chiếu" is shown
+                leftBadge = "";
+            } else if (hasEpStatus) {
+                leftBadge = (item.videoQuality != null && !item.videoQuality.isEmpty()) ? item.videoQuality : "";
+            } else {
+                leftBadge = item.episodeBadge != null && !item.episodeBadge.isEmpty()
+                        ? item.episodeBadge
+                        : (item.videoQuality != null && !item.videoQuality.isEmpty() ? item.videoQuality : "");
+            }
+            if (!leftBadge.isEmpty()) {
+                h.badgeLeftTv.setVisibility(View.VISIBLE);
+                h.badgeLeftTv.setText(leftBadge);
+            } else {
+                h.badgeLeftTv.setVisibility(View.GONE);
+            }
         } else {
             h.badgeLeftTv.setVisibility(View.GONE);
         }
@@ -440,6 +479,20 @@ public final class MovieCardView {
         if (!isLandscape && item.imdbRating != null && !item.imdbRating.isEmpty() && !"0".equals(item.imdbRating)) {
             h.badgeRightTv.setVisibility(View.VISIBLE);
             h.badgeRightTv.setText("★ " + item.imdbRating);
+            FrameLayout.LayoutParams brLp = (FrameLayout.LayoutParams) h.badgeRightTv.getLayoutParams();
+            if (brLp != null) {
+                int targetGravity = hasEpStatus ? (Gravity.BOTTOM | Gravity.START) : (Gravity.TOP | Gravity.END);
+                int bottomMargin = item.progressPercent > 0 ? UiHelper.dp(ctx, 7) : UiHelper.dp(ctx, 6);
+                if (brLp.gravity != targetGravity || (hasEpStatus && brLp.bottomMargin != bottomMargin)) {
+                    brLp.gravity = targetGravity;
+                    if (hasEpStatus) {
+                        brLp.setMargins(UiHelper.dp(ctx, 6), 0, 0, bottomMargin);
+                    } else {
+                        brLp.setMargins(0, UiHelper.dp(ctx, 6), UiHelper.dp(ctx, 6), 0);
+                    }
+                    h.badgeRightTv.setLayoutParams(brLp);
+                }
+            }
         } else {
             h.badgeRightTv.setVisibility(View.GONE);
         }

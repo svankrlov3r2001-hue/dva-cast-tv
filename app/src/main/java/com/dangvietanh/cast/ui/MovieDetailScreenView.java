@@ -57,6 +57,7 @@ public class MovieDetailScreenView extends FrameLayout {
     public interface Listener {
         void onCloseDetail();
         void onLaunchPlayer(Models.PlayerLaunchRequest request);
+        void onShowUnavailableAlert(String movieTitle, String status);
         void onShowToast(String message, int accentColor);
         void onNavigateTab(String tabId);
         void onOpenSettings();
@@ -93,6 +94,7 @@ public class MovieDetailScreenView extends FrameLayout {
     private final LinearLayout btnBack;
 
     private final LinearLayout seasonSection;
+    private final TextView epStatusPillTv;
     private final TextView epTotalCountTv;
     private final LinearLayout seasonTabsRow;
     private final RecyclerView episodeRv;
@@ -382,7 +384,15 @@ public class MovieDetailScreenView extends FrameLayout {
         epTitle.setTextColor(Color.WHITE);
         epTitle.setTextSize(14.5f);
         epTitle.setTypeface(null, Typeface.BOLD);
-        epHdrRow.addView(epTitle, marginRightLp(context, 14));
+        epHdrRow.addView(epTitle, marginRightLp(context, 10));
+
+        epStatusPillTv = new TextView(context);
+        epStatusPillTv.setTextSize(10.5f);
+        epStatusPillTv.setTypeface(null, Typeface.BOLD);
+        epStatusPillTv.setPadding(UiHelper.dp(context, 9), UiHelper.dp(context, 2.5f),
+                UiHelper.dp(context, 9), UiHelper.dp(context, 2.5f));
+        epStatusPillTv.setVisibility(GONE);
+        epHdrRow.addView(epStatusPillTv, marginRightLp(context, 12));
 
         HorizontalScrollView seasonScroll = new HorizontalScrollView(context);
         UiHelper.makeNonFocusable(seasonScroll);
@@ -911,6 +921,20 @@ public class MovieDetailScreenView extends FrameLayout {
         qBadge.setBackground(qGrad);
         statsRow.addView(qBadge);
 
+        Models.NormalizedEpisodeBadge normEp = m.getNormalizedEpisodeBadge();
+        if (normEp.hasLabel()) {
+            TextView epBadge = new TextView(ctx);
+            epBadge.setText(normEp.label);
+            epBadge.setTextSize(10.5f);
+            epBadge.setTypeface(null, Typeface.BOLD);
+            epBadge.setPadding(UiHelper.dp(ctx, 9), UiHelper.dp(ctx, 2), UiHelper.dp(ctx, 9), UiHelper.dp(ctx, 2));
+            UiHelper.applyServerEpisodeBadgeStyle(epBadge, ctx, normEp.status, 99);
+            LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            epLp.leftMargin = UiHelper.dp(ctx, 8);
+            statsRow.addView(epBadge, epLp);
+        }
+
         if (m.watchHistory != null && m.watchHistory.progressPercent > 0) {
             TextView progTag = new TextView(ctx);
             progTag.setText("Đã xem " + m.watchHistory.viewedRate);
@@ -1158,6 +1182,14 @@ public class MovieDetailScreenView extends FrameLayout {
         }
 
         seasonSection.setVisibility(VISIBLE);
+        Models.NormalizedEpisodeBadge normEp = m.getNormalizedEpisodeBadge();
+        if (normEp.hasLabel()) {
+            epStatusPillTv.setVisibility(VISIBLE);
+            epStatusPillTv.setText(normEp.label);
+            UiHelper.applyServerEpisodeBadgeStyle(epStatusPillTv, getContext(), normEp.status, 99);
+        } else {
+            epStatusPillTv.setVisibility(GONE);
+        }
         epTotalCountTv.setText(displayedEpisodes.size() > 5
                 ? ("Tổng " + displayedEpisodes.size() + " tập  ·  Trái/Phải để xem thêm")
                 : ("Tổng " + displayedEpisodes.size() + " tập"));
@@ -1697,6 +1729,11 @@ public class MovieDetailScreenView extends FrameLayout {
 
     private void launchWithStream(String streamCode, int episodeId, int episodeNumber, String seasonId, String episodeTitle) {
         if (currentDetail == null || listener == null) return;
+        Models.NormalizedEpisodeBadge normEp = currentDetail.getNormalizedEpisodeBadge();
+        if (normEp.isUnavailable()) {
+            listener.onShowUnavailableAlert(currentDetail.title, normEp.status);
+            return;
+        }
         Models.PlayerLaunchRequest req = new Models.PlayerLaunchRequest();
         req.videosId = currentDetail.videosId;
         req.streamCode = (streamCode != null && !streamCode.isEmpty()) ? streamCode : currentDetail.streamCode;

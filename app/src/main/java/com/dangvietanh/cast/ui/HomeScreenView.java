@@ -1212,7 +1212,12 @@ public class HomeScreenView extends FrameLayout {
             if (!m.videoQuality.isEmpty()) addHeroTag(ctx, m.videoQuality, Color.WHITE);
             if (!m.imdbRating.isEmpty() && !"0".equals(m.imdbRating)) addHeroTag(ctx, "IMDb ★ " + m.imdbRating, UiHelper.COLOR_GOLD);
             if (!m.year.isEmpty()) addHeroTag(ctx, m.year, UiHelper.COLOR_TEXT_SECONDARY);
-            if (!m.episodeBadge.isEmpty()) addHeroTag(ctx, m.episodeBadge, UiHelper.COLOR_CYAN);
+            Models.NormalizedEpisodeBadge normEp = m.getNormalizedEpisodeBadge();
+            if (normEp.hasLabel()) {
+                addHeroStatusTag(ctx, normEp);
+            } else if (!m.episodeBadge.isEmpty()) {
+                addHeroTag(ctx, m.episodeBadge, UiHelper.COLOR_CYAN);
+            }
             if (!m.genres.isEmpty()) addHeroTag(ctx, m.genres.get(0), UiHelper.COLOR_TEXT_SECONDARY);
 
             btnPlay.setText(m.progressPercent > 0 ? "▶  Xem tiếp" : "▶  Xem ngay");
@@ -1244,6 +1249,19 @@ public class HomeScreenView extends FrameLayout {
             tv.setPadding(UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 8), UiHelper.dp(ctx, 3));
             tv.setBackground(UiHelper.createPillDrawable(
                     ctx, UiHelper.GLASS_RADIUS_DP, UiHelper.getGlassBackgroundColor(), Color.TRANSPARENT, 0f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = UiHelper.dp(ctx, 6);
+            badgesRow.addView(tv, lp);
+        }
+
+        private void addHeroStatusTag(Context ctx, Models.NormalizedEpisodeBadge badge) {
+            TextView tv = new TextView(ctx);
+            tv.setText(badge.label);
+            tv.setTextSize(10f);
+            tv.setTypeface(null, Typeface.BOLD);
+            tv.setPadding(UiHelper.dp(ctx, 9), UiHelper.dp(ctx, 3), UiHelper.dp(ctx, 9), UiHelper.dp(ctx, 3));
+            UiHelper.applyServerEpisodeBadgeStyle(tv, ctx, badge.status, 99);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = UiHelper.dp(ctx, 6);

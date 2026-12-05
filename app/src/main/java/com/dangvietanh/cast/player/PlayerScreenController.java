@@ -4395,6 +4395,21 @@ public class PlayerScreenController {
                 meta.setTextSize(13f);
                 col.addView(meta);
 
+                Models.NormalizedEpisodeBadge normEp = mc.getNormalizedEpisodeBadge();
+                if (normEp.hasLabel()) {
+                    TextView epPill = new TextView(context);
+                    epPill.setText(normEp.label);
+                    epPill.setTextSize(11f);
+                    epPill.setTypeface(null, Typeface.BOLD);
+                    epPill.setPadding(UiHelper.dp(context, 10), UiHelper.dp(context, 3),
+                            UiHelper.dp(context, 10), UiHelper.dp(context, 3));
+                    UiHelper.applyServerEpisodeBadgeStyle(epPill, context, normEp.status, 99);
+                    LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    epLp.topMargin = UiHelper.dp(context, 8);
+                    col.addView(epPill, epLp);
+                }
+
                 TextView desc = new TextView(context);
                 desc.setText(mc.description.isEmpty() ? "Chưa có mô tả chi tiết." : mc.description);
                 desc.setTextColor(UiHelper.COLOR_TEXT_SECONDARY);

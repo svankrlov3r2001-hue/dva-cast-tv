@@ -37,12 +37,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Zero-delay AI Voice Dubbing / Thuyết minh engine using handle.dangvietanh.com/tts_proxy
- * with dual-ExoPlayer ping-pong pre-staging, local prefetch cache, and server cache_tts_proxy pre-warming.
+ * Zero-delay AI Voice Dubbing / Thuyết minh engine using balancing.dangvietanh.com/tts_proxy
+ * with dual-ExoPlayer ping-pong pre-staging, local prefetch cache, server cache pre-warming,
+ * and stepped local playback rate calibration (1.0 / 1.15 / 1.35 / 1.60 / 1.85) matching DVA Play iOS.
  */
 public final class DubbingTtsEngine {
 
     public static final double TTS_START_LEAD_SEC = 0.22;
+    public static final double TTS_SERVER_REQUEST_SPEED = 1.0;
     private static final int TTS_LOCAL_PREFETCH_COUNT = 12;
     private static final int TTS_LOCAL_CACHE_MAX = 200;
     private static final int TTS_SERVER_PREWARM_COUNT = 30;
@@ -265,12 +267,15 @@ public final class DubbingTtsEngine {
     }
 
     private double computeAvailableWallSecForTask(QueuedTtsTask task) {
-        double effectiveStart = Math.max(task.cueStart, lastVideoTimeSec);
-        double effectiveEnd = Math.max(task.cueEnd, effectiveStart + 0.5);
+        double nowPos = lastVideoTimeSec;
+        double fullCueEnd = task.cueEnd + lastExtendSec;
+        double fullSubDur = Math.max(0.25, fullCueEnd - task.cueStart);
+        double effectiveStart = Math.max(task.cueStart, nowPos);
+        double effectiveEnd = Math.max(fullCueEnd, effectiveStart + Math.min(0.45, fullSubDur * 0.5));
         return computeCueSpeechWindowSec(
                 effectiveStart,
                 effectiveEnd,
-                lastExtendSec,
+                0.0,
                 task.nextCueStart,
                 lastVideoPlaybackRate
         );
@@ -278,20 +283,6 @@ public final class DubbingTtsEngine {
 
     private void calibrateRateAndTimer(ExoPlayer player, double actualAudioDurSec, QueuedTtsTask task, int expectedGen) {
         if (actualAudioDurSec <= 0.2 || player == null || playGen != expectedGen) return;
-        double availableWallSec = computeAvailableWallSecForTask(task);
-        double refinedRate = computeLocalTtsPlaybackRate(
-                actualAudioDurSec,
-                availableWallSec,
-                task.effVoice,
-                task.serverSpeed,
-                lastVideoPlaybackRate
-        );
-        try {
-            // Keep pitch = 1.0f so SonicAudioProcessor preserves natural voice timbre
-            player.setPlaybackParameters(new PlaybackParameters((float) refinedRate, 1.0f));
-        } catch (Exception ignored) {
-        }
-
         double playerPosSec = 0.0;
         try {
             long posMs = player.getCurrentPosition();
@@ -300,6 +291,21 @@ public final class DubbingTtsEngine {
             }
         } catch (Exception ignored) {
         }
+        double availableWallSec = computeAvailableWallSecForTask(task);
+        double refinedRate = computeLocalTtsPlaybackRate(
+                actualAudioDurSec,
+                availableWallSec,
+                task.effVoice,
+                task.serverSpeed,
+                lastVideoPlaybackRate,
+                playerPosSec
+        );
+        try {
+            // Keep pitch = 1.0f so SonicAudioProcessor preserves natural voice timbre
+            player.setPlaybackParameters(new PlaybackParameters((float) refinedRate, 1.0f));
+        } catch (Exception ignored) {
+        }
+
         double remainingAudioSec = Math.max(0.2, actualAudioDurSec - playerPosSec);
         long remainingWallMs = Math.max(250L, Math.round((remainingAudioSec / Math.max(0.5, refinedRate)) * 1000.0));
         currentFinishEstMs = System.currentTimeMillis() + remainingWallMs;
@@ -427,7 +433,7 @@ public final class DubbingTtsEngine {
         String trans = (transLang != null && !transLang.isEmpty())
                 ? subtitleEngine.getCachedTranslation(transLang, cue.text)
                 : "";
-        String text = (!trans.isEmpty() ? trans : cue.text).trim();
+        String text = cleanTtsSpokenText(!trans.isEmpty() ? trans : cue.text);
         if (!isSpeakableSubtitleText(text)) return null;
         String spokenLang = (!trans.isEmpty() && transLang != null && !transLang.isEmpty()) ? transLang : "vi";
         String effVoice = getAdaptiveVoiceForTime(voiceMode, cue.start);
@@ -440,7 +446,8 @@ public final class DubbingTtsEngine {
                 afterStart,
                 videoRate
         );
-        double srvSpeed = calculateTtsSpeed(text, winSec, effVoice);
+        // Always request clean 1.0x audio from tts_proxy and apply stepped speed locally with pitch preservation
+        double srvSpeed = TTS_SERVER_REQUEST_SPEED;
         String remoteUrl = buildTtsProxyUrl(text, spokenLang, srvSpeed, effVoice, false);
         String prewarmUrl = buildTtsProxyUrl(text, spokenLang, srvSpeed, effVoice, true);
         if (remoteUrl.isEmpty()) return null;
@@ -760,7 +767,7 @@ public final class DubbingTtsEngine {
         String cachedTrans = !transLang.isEmpty()
                 ? subtitleEngine.getCachedTranslation(transLang, voiceCue.text)
                 : "";
-        String spokenText = (!cachedTrans.isEmpty() ? cachedTrans : voiceCue.text).trim();
+        String spokenText = cleanTtsSpokenText(!cachedTrans.isEmpty() ? cachedTrans : voiceCue.text);
         String spokenLang = (!cachedTrans.isEmpty() && !transLang.isEmpty()) ? transLang : "vi";
 
         if (!isSpeakableSubtitleText(spokenText)) {
@@ -783,7 +790,7 @@ public final class DubbingTtsEngine {
                 nextCueStart,
                 lastVideoPlaybackRate
         );
-        double serverSpeed = calculateTtsSpeed(spokenText, speechWindowSec, effVoice);
+        double serverSpeed = TTS_SERVER_REQUEST_SPEED;
         String remoteUrl = buildTtsProxyUrl(spokenText, spokenLang, serverSpeed, effVoice, false);
 
         QueuedTtsTask task = new QueuedTtsTask(
@@ -839,17 +846,11 @@ public final class DubbingTtsEngine {
         currentTask = task;
 
         double estAudioDurSec = Math.max(
-                0.55,
+                0.35,
                 estimateNaturalTtsDurationSec(task.spokenText) / Math.max(0.5, task.serverSpeed)
         );
         double initialWallSec = computeAvailableWallSecForTask(task);
-        final double initialLocalRate = computeLocalTtsPlaybackRate(
-                estAudioDurSec,
-                initialWallSec,
-                task.effVoice,
-                task.serverSpeed,
-                lastVideoPlaybackRate
-        );
+        final double initialLocalRate = calculateTtsSpeed(task.spokenText, initialWallSec, task.effVoice);
         final long estWallMs = Math.round((estAudioDurSec / Math.max(0.5, initialLocalRate)) * 1000.0);
         currentFinishEstMs = System.currentTimeMillis() + estWallMs;
 
@@ -1123,31 +1124,38 @@ public final class DubbingTtsEngine {
         return "google";
     }
 
+    public static String cleanTtsSpokenText(String text) {
+        if (text == null) return "";
+        return text
+                .replaceAll("<[^>]*>", "")
+                .replace('\n', ' ')
+                .replaceAll("[\\[\\]♪=]", "")
+                .replaceAll("\\.{2,}", "")
+                .replaceAll("!+", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    public static double mapRequiredSpeedToStep(double requiredSpeed) {
+        if (Double.isNaN(requiredSpeed) || Double.isInfinite(requiredSpeed) || requiredSpeed <= 1.05) {
+            return 1.0;
+        }
+        if (requiredSpeed <= 1.25) {
+            return 1.15;
+        }
+        if (requiredSpeed <= 1.5) {
+            return 1.35;
+        }
+        if (requiredSpeed <= 1.8) {
+            return 1.6;
+        }
+        return 1.85;
+    }
+
     public static double estimateNaturalTtsDurationSec(String cleanText) {
-        if (cleanText == null) return 0.75;
-        String normalized = cleanText.replaceAll("\\s+", " ").trim();
-        if (normalized.isEmpty()) return 0.75;
-
-        String[] parts = normalized.split(" ");
-        int words = 0;
-        for (String p : parts) {
-            if (!p.isEmpty()) words++;
-        }
-        int chars = normalized.length();
-        int punctuationPauses = 0;
-        for (int i = 0; i < chars; i++) {
-            char ch = normalized.charAt(i);
-            if (ch == ',' || ch == ';' || ch == ':' || ch == '.' || ch == '!' || ch == '?' || ch == '\u2026') {
-                punctuationPauses++;
-            }
-        }
-
-        double byWords = words * 0.285;
-        double byChars = chars / 14.5;
-        return Math.max(
-                0.75,
-                Math.max(byWords, byChars) * 0.92 + Math.min(punctuationPauses, 4) * 0.14 + 0.25
-        );
+        String normalized = cleanTtsSpokenText(cleanText);
+        if (normalized.isEmpty()) return 0.5;
+        return Math.max(0.35, normalized.length() / 15.0);
     }
 
     public static SubtitleEngine.Cue findNextSpeakableCue(
@@ -1173,41 +1181,28 @@ public final class DubbingTtsEngine {
             double extendSec,
             double nextCueStart,
             double videoPlaybackRate) {
-        double cueDur = Math.max(0.4, (cueEnd + extendSec) - cueStart);
-        double maxBorrowSec = 1.8;
-        double breathMarginSec = 0.12;
-        double usableVideoSec;
+        double rawDur = Math.max(0.25, (cueEnd + extendSec) - cueStart);
+        double usableVideoSec = rawDur;
         if (nextCueStart > cueStart) {
-            double roomToNext = Math.max(0.4, nextCueStart - cueStart - breathMarginSec);
-            usableVideoSec = Math.min(cueDur + maxBorrowSec, Math.max(cueDur * 0.85, roomToNext));
-        } else {
-            usableVideoSec = cueDur + maxBorrowSec;
+            double roomToNext = Math.max(0.25, nextCueStart - cueStart);
+            usableVideoSec = Math.min(rawDur, roomToNext);
         }
         double videoRate = Math.max(0.5, Math.min(2.0, videoPlaybackRate > 0.0 ? videoPlaybackRate : 1.0));
         return usableVideoSec / videoRate;
     }
 
-    public static double calculateTtsSpeed(String cleanText, double speechWindowSec, String effVoice) {
-        if (cleanText == null || cleanText.trim().isEmpty() || speechWindowSec <= 0.0) return 1.0;
-
-        // Google voice returns clean native high-bitrate MP3 only at speed=1;
-        // gentle speed matching is performed locally with pitch preserved.
-        if ("google".equals(effVoice)) {
-            return 1.0;
-        }
-
-        double safeWindow = Math.max(1.4, speechWindowSec);
-        double estDur = estimateNaturalTtsDurationSec(cleanText);
-        double req = estDur / safeWindow;
-
-        if (cleanText.trim().length() <= 18) {
-            return req > 1.22 ? 1.1 : 1.0;
-        }
-
-        if (req <= 1.06) return 1.0;
-        if (req <= 1.18) return 1.1;
-        if (req <= 1.32) return 1.2;
-        return 1.25;
+    /**
+     * Mirrors DVA Play iOS stepped speed curve (1.0, 1.15, 1.35, 1.60, 1.85)
+     * and applies playback speed directly inside ExoPlayer with pitch preservation
+     * while fetching clean speed=1 MP3 audio from tts_proxy.
+     */
+    public static double calculateTtsSpeed(String cleanText, double subDurationSec, String effVoice) {
+        String cleaned = cleanTtsSpokenText(cleanText);
+        if (cleaned.isEmpty() || subDurationSec <= 0.0) return 1.0;
+        double expectedDuration = cleaned.length() / 15.0;
+        double safeSubDuration = Math.max(0.1, subDurationSec - 0.1);
+        double requiredSpeed = expectedDuration / safeSubDuration;
+        return mapRequiredSpeedToStep(requiredSpeed);
     }
 
     public static double computeLocalTtsPlaybackRate(
@@ -1215,20 +1210,16 @@ public final class DubbingTtsEngine {
             double availableWallSec,
             String effVoice,
             double serverSpeed,
-            double videoPlaybackRate) {
-        double speechDur = Math.max(0.45, actualAudioDurSec - 0.16);
-        double safeWindow = Math.max(1.3, availableWallSec);
-        if (speechDur <= safeWindow) return 1.0;
-
-        double rawRatio = speechDur / safeWindow;
-        double videoRate = Math.max(0.5, Math.min(2.0, videoPlaybackRate > 0.0 ? videoPlaybackRate : 1.0));
-        double videoScale = videoRate > 1.05 ? Math.min(1.18, 1.0 + (videoRate - 1.0) * 0.45) : 1.0;
-        boolean isGoogle = "google".equals(effVoice);
-        double baseMax = isGoogle ? 1.35 : 1.20;
-        double hardCeiling = isGoogle ? 1.50 : 1.35;
-        double maxLocal = Math.min(hardCeiling, baseMax * videoScale);
-
-        return Math.round(Math.max(1.0, Math.min(maxLocal, rawRatio)) * 100.0) / 100.0;
+            double videoPlaybackRate,
+            double alreadyPlayedSec) {
+        double played = Math.max(0.0, alreadyPlayedSec);
+        double remainingAudioSec = Math.max(0.2, actualAudioDurSec - played - 0.14);
+        double safeSubDuration = Math.max(0.1, availableWallSec - 0.1);
+        double effectiveSpeed = Math.max(0.5, serverSpeed > 0.0 ? serverSpeed : 1.0);
+        double normalizedSpeechSec = remainingAudioSec * effectiveSpeed;
+        double requiredSpeed = normalizedSpeechSec / safeSubDuration;
+        double targetTotalSpeed = mapRequiredSpeedToStep(requiredSpeed);
+        return Math.round((targetTotalSpeed / effectiveSpeed) * 100.0) / 100.0;
     }
 
     public static String buildTtsProxyUrl(String text, String lang, double speed, String voiceGd) {
@@ -1240,7 +1231,7 @@ public final class DubbingTtsEngine {
             String speedStr = (speed == Math.floor(speed))
                     ? String.valueOf((int) speed)
                     : String.format(Locale.US, "%s", speed);
-            String url = "https://handle.dangvietanh.com/tts_proxy?text="
+            String url = "https://balancing.dangvietanh.com/tts_proxy?text="
                     + URLEncoder.encode(text, "UTF-8").replace("+", "%20")
                     + "&tl=" + URLEncoder.encode(lang != null && !lang.isEmpty() ? lang : "vi", "UTF-8").replace("+", "%20")
                     + "&speed=" + speedStr

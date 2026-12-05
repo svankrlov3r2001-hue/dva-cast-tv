@@ -370,6 +370,39 @@ public final class UiHelper {
         return d;
     }
 
+    /**
+     * Styles a TextView pill for server episode / movie availability status matching DVA Play iOS:
+     * - incomplete (xx/xx Tập chưa đủ): translucent crimson with soft pink border, white text
+     * - upcoming ("Sắp công chiếu"): bright amber-yellow with light yellow border, dark text (#18181B)
+     * - stopped ("Dừng công chiếu"): slate gray with cool gray border, white text
+     * - complete (xx/xx Tập đủ bộ): dark translucent glass with subtle white border, white text
+     */
+    public static void applyServerEpisodeBadgeStyle(TextView tv, Context ctx, String status, int radiusDp) {
+        if (tv == null || ctx == null) return;
+        int bgColor;
+        int borderColor;
+        int textColor;
+        if ("incomplete".equals(status)) {
+            bgColor = Color.argb(224, 220, 38, 38);
+            borderColor = Color.argb(115, 255, 130, 130);
+            textColor = Color.WHITE;
+        } else if ("upcoming".equals(status)) {
+            bgColor = Color.argb(240, 250, 204, 21);
+            borderColor = Color.argb(200, 254, 240, 138);
+            textColor = Color.parseColor("#18181B");
+        } else if ("stopped".equals(status)) {
+            bgColor = Color.argb(235, 71, 85, 105);
+            borderColor = Color.argb(133, 148, 163, 184);
+            textColor = Color.WHITE;
+        } else {
+            bgColor = Color.argb(175, 0, 0, 0);
+            borderColor = Color.argb(64, 255, 255, 255);
+            textColor = Color.WHITE;
+        }
+        tv.setTextColor(textColor);
+        tv.setBackground(createPillDrawable(ctx, radiusDp, bgColor, borderColor, 1f));
+    }
+
     public static Drawable createSidebarItemStateDrawable(Context ctx, int radiusDp, boolean active) {
         float effRadius = radiusDp > 0 ? dpF(ctx, radiusDp) : dpF(ctx, 10);
         Drawable normal;
